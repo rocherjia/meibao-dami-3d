@@ -1,0 +1,1906 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>美宝大咪 · 3D 虚拟猫咪世界（含 01号·云朵房）</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      width: 100%; height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      user-select: none;
+    }
+    #glCanvas {
+      display: block; width: 100%; height: 100%;
+      touch-action: none; cursor: grab;
+    }
+    #glCanvas:active { cursor: grabbing; }
+    .glass-panel {
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes floatUp {
+      0% { transform: translate(-50%, 0) scale(0.8); opacity: 0; }
+      20% { opacity: 1; }
+      100% { transform: translate(-50%, -48px) scale(1.3); opacity: 0; }
+    }
+    .heart-pop { animation: floatUp 1.25s ease-out forwards; pointer-events: none; }
+    @keyframes gentleBob {
+      0%, 100% { transform: translate(-50%, -100%) translateY(0px); }
+      50% { transform: translate(-50%, -100%) translateY(-4px); }
+    }
+    .pin-badge { animation: gentleBob 2.8s ease-in-out infinite; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .modal-in { animation: fadeIn 0.22s ease-out forwards; }
+  </style>
+  <style>
+    :root {
+      --background: #f6f2fb;
+      --content: #ffffff;
+      --card: #ffffff;
+      --border: rgba(98, 70, 145, 0.18);
+      --card-border: rgba(98, 70, 145, 0.18);
+      --foreground: #2c2040;
+      --muted-foreground: #6d5f82;
+      --primary: #7c52b8;
+      --primary-foreground: #ffffff;
+    }
+    .glass-panel {
+      background-color: rgba(255, 255, 255, 0.88);
+      border-color: rgba(98, 70, 145, 0.18);
+    }
+    #checkinModal > div {
+      background-color: rgba(255, 255, 255, 0.96);
+    }
+    #detailCard {
+      background-color: rgba(255, 255, 255, 0.92);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased relative">
+  <!-- Full-viewport 3D WebGL Canvas -->
+  <canvas id="glCanvas"></canvas>
+
+  <!-- 2D Projected 3D Interactive Pins Overlay -->
+  <div id="pinsLayer" class="fixed inset-0 pointer-events-none overflow-hidden z-10"></div>
+
+  <!-- Heart / Interaction VFX Layer -->
+  <div id="fxLayer" class="fixed inset-0 pointer-events-none overflow-hidden z-20"></div>
+
+  <!-- Top Header Bar -->
+  <header class="fixed top-3 left-3 right-3 z-30 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+    <!-- Left Brand / Room Back Button -->
+    <div class="pointer-events-auto flex items-center gap-2">
+      <button id="backToWorldBtn" class="hidden glass-panel bg-[var(--card)]/92 border border-[var(--border)] rounded-full px-3 py-2 shadow-lg text-xs font-semibold text-[var(--foreground)] flex items-center gap-1.5 hover:opacity-90 active:scale-95 transition-all">
+        ← 返回小镇首页
+      </button>
+      <div class="glass-panel bg-[var(--card)]/86 border border-[var(--border)] rounded-2xl px-3.5 py-2 shadow-lg flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-xl flex items-center justify-center text-base shrink-0" style="background: linear-gradient(135deg, #7c52b8, #f497b6);">
+          🐾
+        </div>
+        <div class="leading-tight">
+          <div class="flex items-center gap-1.5">
+            <span id="headerTitle" class="font-bold text-sm text-[var(--foreground)]">美宝大咪</span>
+            <span id="headerBadge" class="text-xs px-1.5 py-0.5 rounded-full font-medium" style="background: rgba(124,82,184,0.18); color: #9b72d6;">3D 小镇</span>
+          </div>
+          <div id="headerSub" class="text-xs text-[var(--muted-foreground)] hidden sm:block">点击「01号 · 云朵房」进入屋内 3D 场景</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Action Controls -->
+    <div class="pointer-events-auto flex items-center gap-1.5 flex-wrap justify-end">
+      <button id="openCheckinBtn" class="rounded-full px-3 py-1.5 text-xs font-semibold text-white shadow-lg active:scale-95 transition-all flex items-center gap-1" style="background: linear-gradient(135deg, #ec4899, #8b5cf6);">
+        ➕ 入驻登记
+      </button>
+
+      <!-- Online / Offline Mode Switch -->
+      <div class="glass-panel bg-[var(--card)]/86 border border-[var(--border)] rounded-full p-1 shadow-lg flex items-center text-xs">
+        <button id="modeOnline" class="px-2.5 py-1 rounded-full font-medium transition-all">线上云游</button>
+        <button id="modeOffline" class="px-2.5 py-1 rounded-full font-medium transition-all">线下门店</button>
+      </div>
+
+      <!-- Day / Sunset / Night -->
+      <div class="glass-panel bg-[var(--card)]/86 border border-[var(--border)] rounded-full p-1 shadow-lg flex items-center text-xs">
+        <button data-time="day" class="time-btn px-2 py-1 rounded-full transition-all" title="晴朗午后">☀️</button>
+        <button data-time="sunset" class="time-btn px-2 py-1 rounded-full transition-all" title="暖金黄昏">🌇</button>
+        <button data-time="night" class="time-btn px-2 py-1 rounded-full transition-all" title="星夜灯火">🌙</button>
+      </div>
+
+      <button id="togglePins" class="glass-panel bg-[var(--card)]/86 border border-[var(--border)] rounded-full px-2.5 py-1.5 shadow-lg text-xs font-medium text-[var(--foreground)]" title="显隐场景标识">
+        📍
+      </button>
+    </div>
+  </header>
+
+  <!-- Info / Room Detail Card -->
+  <aside id="detailCard" class="fixed left-3 right-3 sm:left-auto sm:right-3 bottom-16 sm:bottom-20 sm:w-72 z-30 glass-panel bg-[var(--card)]/92 border border-[var(--border)] rounded-2xl p-3.5 shadow-xl transition-all duration-300">
+    <div class="flex items-start justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <span id="cardIcon" class="text-lg shrink-0">☁️</span>
+        <div class="min-w-0">
+          <h2 id="cardTitle" class="text-sm font-bold text-[var(--foreground)] truncate">美宝大咪 · 3D 猫咪小镇</h2>
+          <p id="cardMeta" class="text-xs text-[var(--muted-foreground)]">已建 3 间猫屋 · 2 块待建地块</p>
+        </div>
+      </div>
+      <button id="closeCard" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-1.5 py-0.5 rounded-lg">✕</button>
+    </div>
+    <p id="cardDesc" class="mt-2 text-xs leading-relaxed text-[var(--foreground)]/90"></p>
+    <div id="cardTags" class="mt-2 flex flex-wrap gap-1.5"></div>
+    <!-- Resident preview chips (shown inside Cloud Room or when custom cat registered) -->
+    <div id="residentList" class="hidden mt-2.5 pt-2 border-t border-[var(--border)] space-y-1.5 max-h-28 overflow-y-auto"></div>
+    <div class="mt-3 pt-2.5 border-t border-[var(--border)] flex items-center justify-between gap-2">
+      <div class="text-xs text-[var(--muted-foreground)]">
+        好感 <span id="affectionCount" class="font-mono font-bold text-[var(--foreground)]">0</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="primaryActionBtn" class="px-3 py-1 rounded-full text-xs font-semibold text-white shadow-sm active:scale-95 transition-transform" style="background: linear-gradient(135deg, #7c52b8, #ec4899);">
+          ☁️ 进入云朵房
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <button id="openCardBtn" class="hidden fixed right-3 bottom-16 sm:bottom-20 z-30 glass-panel bg-[var(--card)]/90 border border-[var(--border)] rounded-full px-3 py-1.5 shadow-lg text-xs font-medium text-[var(--foreground)]">
+    ℹ️ 场景详情
+  </button>
+
+  <!-- Toast Banner -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-40 pointer-events-none opacity-0 transition-all duration-300 glass-panel bg-[var(--card)]/95 border border-[var(--border)] rounded-full px-4 py-1.5 shadow-lg text-xs font-medium text-[var(--foreground)] whitespace-nowrap"></div>
+
+  <!-- Bottom Navigation Dock -->
+  <nav class="fixed bottom-3 left-3 right-3 z-30 flex justify-center pointer-events-none">
+    <!-- World Dock -->
+    <div id="worldDock" class="pointer-events-auto glass-panel bg-[var(--card)]/90 border border-[var(--border)] rounded-full p-1 shadow-xl flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full">
+      <button data-zone="overview" class="zone-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap">🗺️ 小镇全景</button>
+      <button data-zone="cloud_room" class="zone-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap">☁️ 01号·云朵房</button>
+      <button data-zone="bakery" class="zone-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap">🥐 烘焙咖啡</button>
+      <button data-zone="pool" class="zone-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap">🏊 蓝波泳池</button>
+      <button data-zone="wheel" class="zone-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap">🎡 探险跑酷</button>
+      <button data-zone="lawn" class="zone-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap">⛺ 活动草坪</button>
+    </div>
+
+    <!-- Interior Cloud Room Dock -->
+    <div id="roomDock" class="hidden pointer-events-auto glass-panel bg-[var(--card)]/90 border border-[var(--border)] rounded-full p-1 shadow-xl flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full">
+      <button id="roomBackDock" class="shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold text-[var(--foreground)] whitespace-nowrap">← 回小镇</button>
+      <button id="feedRoomBtn" class="shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold text-white whitespace-nowrap" style="background: linear-gradient(135deg, #f59e0b, #ec4899);">🐟 投喂小鱼干</button>
+      <button id="toyRoomBtn" class="shrink-0 px-3 py-1.5 rounded-full text-xs font-medium text-[var(--foreground)] whitespace-nowrap">🧶 逗猫互动</button>
+      <button id="roomAddCatBtn" class="shrink-0 px-3 py-1.5 rounded-full text-xs font-medium text-[var(--foreground)] whitespace-nowrap">➕ 新猫入住云朵房</button>
+    </div>
+  </nav>
+
+  <!-- Customer Cat Boarding / Registration Modal -->
+  <div id="checkinModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6" style="background: rgba(10,12,24,0.58);">
+    <div class="modal-in w-full max-w-md max-h-[90vh] overflow-y-auto glass-panel bg-[var(--card)] border border-[var(--border)] rounded-3xl p-5 shadow-2xl">
+      <div class="flex items-start justify-between gap-2 pb-3 border-b border-[var(--border)]">
+        <div>
+          <h2 class="text-base font-bold text-[var(--foreground)]">🐱 客户猫咪入驻登记</h2>
+          <p class="text-xs text-[var(--muted-foreground)] mt-0.5">上传正/反面照片并填写档案，立即在 3D 世界生成专属猫咪</p>
+        </div>
+        <button id="closeCheckinBtn" class="text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-2 py-1 rounded-lg">✕</button>
+      </div>
+
+      <form id="checkinForm" class="mt-4 space-y-3.5 text-xs">
+        <!-- Front & Back Photo Uploads -->
+        <div class="grid grid-cols-2 gap-3">
+          <label class="cursor-pointer block">
+            <span class="block font-medium text-[var(--foreground)] mb-1">正面照片 *</span>
+            <input id="frontPhotoInput" type="file" accept="image/*" class="hidden" />
+            <div id="frontPreview" class="h-24 rounded-2xl border-2 border-dashed border-[var(--border)] bg-purple-50/75 flex flex-col items-center justify-center gap-1 overflow-hidden hover:border-[var(--primary)] transition-colors">
+              <span class="text-xl">📸</span>
+              <span class="text-[var(--muted-foreground)]">点击上传正面</span>
+            </div>
+          </label>
+          <label class="cursor-pointer block">
+            <span class="block font-medium text-[var(--foreground)] mb-1">反面 / 背面照片 *</span>
+            <input id="backPhotoInput" type="file" accept="image/*" class="hidden" />
+            <div id="backPreview" class="h-24 rounded-2xl border-2 border-dashed border-[var(--border)] bg-purple-50/75 flex flex-col items-center justify-center gap-1 overflow-hidden hover:border-[var(--primary)] transition-colors">
+              <span class="text-xl">📷</span>
+              <span class="text-[var(--muted-foreground)]">点击上传反面</span>
+            </div>
+          </label>
+        </div>
+
+        <!-- Name & Age -->
+        <div class="grid grid-cols-3 gap-2.5">
+          <label class="col-span-2 block">
+            <span class="block font-medium text-[var(--foreground)] mb-1">猫咪昵称 *</span>
+            <input id="catNameInput" type="text" required maxlength="12" placeholder="例如：糯米 / 汤圆" class="w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-xs text-[var(--foreground)] focus:outline-none" />
+          </label>
+          <label class="block">
+            <span class="block font-medium text-[var(--foreground)] mb-1">年龄 *</span>
+            <input id="catAgeInput" type="text" required maxlength="8" placeholder="如：2岁" class="w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-xs text-[var(--foreground)] focus:outline-none" />
+          </label>
+        </div>
+
+        <!-- 3D Fur Preset -->
+        <div>
+          <span class="block font-medium text-[var(--foreground)] mb-1.5">3D 毛色外观生成</span>
+          <div id="coatPicker" class="grid grid-cols-3 gap-2">
+            <button type="button" data-coat="orange" class="coat-btn rounded-xl border border-[var(--border)] px-2 py-1.5 flex items-center gap-1.5">
+              <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background:#ee9034;"></span>橘白虎斑
+            </button>
+            <button type="button" data-coat="white" class="coat-btn rounded-xl border border-[var(--border)] px-2 py-1.5 flex items-center gap-1.5">
+              <span class="w-3.5 h-3.5 rounded-full shrink-0 border" style="background:#f8f5f0;"></span>纯白软团
+            </button>
+            <button type="button" data-coat="calico" class="coat-btn rounded-xl border border-[var(--border)] px-2 py-1.5 flex items-center gap-1.5">
+              <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background:linear-gradient(135deg,#e07a32 50%,#382a27 50%);"></span>招财三花
+            </button>
+            <button type="button" data-coat="black" class="coat-btn rounded-xl border border-[var(--border)] px-2 py-1.5 flex items-center gap-1.5">
+              <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background:#3a2b2a;"></span>玄猫煤球
+            </button>
+            <button type="button" data-coat="grey" class="coat-btn rounded-xl border border-[var(--border)] px-2 py-1.5 flex items-center gap-1.5">
+              <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background:#8e96a1;"></span>银灰美短
+            </button>
+            <button type="button" data-coat="cream" class="coat-btn rounded-xl border border-[var(--border)] px-2 py-1.5 flex items-center gap-1.5">
+              <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background:#f0d2b0;"></span>奶霜布偶
+            </button>
+          </div>
+        </div>
+
+        <!-- Likes / Preferences -->
+        <div>
+          <span class="block font-medium text-[var(--foreground)] mb-1.5">猫咪喜好（可多选）</span>
+          <div id="likesPicker" class="flex flex-wrap gap-1.5">
+            <button type="button" data-like="爱吃小鱼干" class="like-btn px-2.5 py-1 rounded-full border border-[var(--border)]">🐟 爱吃小鱼干</button>
+            <button type="button" data-like="粘人求摸" class="like-btn px-2.5 py-1 rounded-full border border-[var(--border)]">🤗 粘人求摸</button>
+            <button type="button" data-like="喜欢晒太阳" class="like-btn px-2.5 py-1 rounded-full border border-[var(--border)]">☀️ 喜欢晒太阳</button>
+            <button type="button" data-like="逗猫棒狂魔" class="like-btn px-2.5 py-1 rounded-full border border-[var(--border)]">🧶 逗猫棒狂魔</button>
+            <button type="button" data-like="爱玩大跑轮" class="like-btn px-2.5 py-1 rounded-full border border-[var(--border)]">🎡 爱玩大跑轮</button>
+            <button type="button" data-like="安静看窗外" class="like-btn px-2.5 py-1 rounded-full border border-[var(--border)]">🪟 安静看窗外</button>
+          </div>
+        </div>
+
+        <!-- Assign Room -->
+        <label class="block">
+          <span class="block font-medium text-[var(--foreground)] mb-1">入住房间</span>
+          <select id="roomSelect" class="w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-xs text-[var(--foreground)]">
+            <option value="cloud_room">01号 · 云朵房（已建成 · 实时 3D 屋内）</option>
+            <option value="cream_room">02号 · 奶霜小屋（待开放屋内）</option>
+            <option value="berry_room">03号 · 莓果庭院（待开放屋内）</option>
+          </select>
+        </label>
+
+        <div class="pt-2 flex items-center gap-2">
+          <button type="submit" class="w-full py-2.5 rounded-full text-xs font-bold text-white shadow-lg active:scale-[0.99] transition-all" style="background: linear-gradient(135deg, #7c52b8, #ec4899);">
+            ✨ 生成专属 3D 猫咪并入住 01号·云朵房
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- WebGL Error Fallback -->
+  <div id="webglError" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-[var(--background)] p-6 text-center">
+    <div class="max-w-sm space-y-2">
+      <div class="text-3xl">😿</div>
+      <h2 class="text-base font-bold">当前浏览器不支持 WebGL 3D 渲染</h2>
+      <p class="text-xs text-[var(--muted-foreground)]">请使用支持硬件加速的 Chrome、Safari 或 Edge 打开此原型。</p>
+    </div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. Mat4 / Vec3 Math Utilities
+  // =========================================================================
+  const M4 = {
+    identity() { return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]); },
+    multiply(a, b, out = new Float32Array(16)) {
+      const a00=a[0],a01=a[1],a02=a[2],a03=a[3];
+      const a10=a[4],a11=a[5],a12=a[6],a13=a[7];
+      const a20=a[8],a21=a[9],a22=a[10],a23=a[11];
+      const a30=a[12],a31=a[13],a32=a[14],a33=a[15];
+      let b0=b[0],b1=b[1],b2=b[2],b3=b[3];
+      out[0]=b0*a00+b1*a10+b2*a20+b3*a30; out[1]=b0*a01+b1*a11+b2*a21+b3*a31;
+      out[2]=b0*a02+b1*a12+b2*a22+b3*a32; out[3]=b0*a03+b1*a13+b2*a23+b3*a33;
+      b0=b[4];b1=b[5];b2=b[6];b3=b[7];
+      out[4]=b0*a00+b1*a10+b2*a20+b3*a30; out[5]=b0*a01+b1*a11+b2*a21+b3*a31;
+      out[6]=b0*a02+b1*a12+b2*a22+b3*a32; out[7]=b0*a03+b1*a13+b2*a23+b3*a33;
+      b0=b[8];b1=b[9];b2=b[10];b3=b[11];
+      out[8]=b0*a00+b1*a10+b2*a20+b3*a30; out[9]=b0*a01+b1*a11+b2*a21+b3*a31;
+      out[10]=b0*a02+b1*a12+b2*a22+b3*a32; out[11]=b0*a03+b1*a13+b2*a23+b3*a33;
+      b0=b[12];b1=b[13];b2=b[14];b3=b[15];
+      out[12]=b0*a00+b1*a10+b2*a20+b3*a30; out[13]=b0*a01+b1*a11+b2*a21+b3*a31;
+      out[14]=b0*a02+b1*a12+b2*a22+b3*a32; out[15]=b0*a03+b1*a13+b2*a23+b3*a33;
+      return out;
+    },
+    perspective(fov, aspect, near, far) {
+      const f = 1 / Math.tan(fov / 2), nf = 1 / (near - far);
+      return new Float32Array([
+        f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,(2*far*near)*nf,0
+      ]);
+    },
+    lookAt(eye, target, up) {
+      let zx=eye[0]-target[0], zy=eye[1]-target[1], zz=eye[2]-target[2];
+      let len = Math.hypot(zx,zy,zz) || 1; zx/=len; zy/=len; zz/=len;
+      let xx=up[1]*zz-up[2]*zy, xy=up[2]*zx-up[0]*zz, xz=up[0]*zy-up[1]*zx;
+      len = Math.hypot(xx,xy,xz) || 1; xx/=len; xy/=len; xz/=len;
+      const yx=zy*xz-zz*xy, yy=zz*xx-zx*xz, yz=zx*xy-zy*xx;
+      return new Float32Array([
+        xx,yx,zx,0, xy,yy,zy,0, xz,yz,zz,0,
+        -(xx*eye[0]+xy*eye[1]+xz*eye[2]),
+        -(yx*eye[0]+yy*eye[1]+yz*eye[2]),
+        -(zx*eye[0]+zy*eye[1]+zz*eye[2]), 1
+      ]);
+    },
+    translate(m, x, y, z) {
+      const o = new Float32Array(m);
+      o[12]=m[0]*x+m[4]*y+m[8]*z+m[12];
+      o[13]=m[1]*x+m[5]*y+m[9]*z+m[13];
+      o[14]=m[2]*x+m[6]*y+m[10]*z+m[14];
+      o[15]=m[3]*x+m[7]*y+m[11]*z+m[15];
+      return o;
+    },
+    rotateY(m, rad) {
+      const c=Math.cos(rad), s=Math.sin(rad), o=new Float32Array(m);
+      for (let i=0;i<4;i++) {
+        const a=m[i], b=m[8+i];
+        o[i]=a*c-b*s; o[8+i]=a*s+b*c;
+      }
+      return o;
+    },
+    rotateX(m, rad) {
+      const c=Math.cos(rad), s=Math.sin(rad), o=new Float32Array(m);
+      for (let i=0;i<4;i++) {
+        const a=m[4+i], b=m[8+i];
+        o[4+i]=a*c+b*s; o[8+i]=b*c-a*s;
+      }
+      return o;
+    },
+    rotateZ(m, rad) {
+      const c=Math.cos(rad), s=Math.sin(rad), o=new Float32Array(m);
+      for (let i=0;i<4;i++) {
+        const a=m[i], b=m[4+i];
+        o[i]=a*c+b*s; o[4+i]=b*c-a*s;
+      }
+      return o;
+    },
+    scale(m, x, y, z) {
+      const o = new Float32Array(m);
+      for (let i=0;i<4;i++) { o[i]*=x; o[4+i]*=y; o[8+i]*=z; }
+      return o;
+    },
+    compose(tx=0, ty=0, tz=0, rx=0, ry=0, rz=0, sx=1, sy=1, sz=1) {
+      let m = M4.translate(M4.identity(), tx, ty, tz);
+      if (ry) m = M4.rotateY(m, ry);
+      if (rx) m = M4.rotateX(m, rx);
+      if (rz) m = M4.rotateZ(m, rz);
+      if (sx!==1 || sy!==1 || sz!==1) m = M4.scale(m, sx, sy, sz);
+      return m;
+    },
+    project(vp, x, y, z, w, h) {
+      const cx=vp[0]*x+vp[4]*y+vp[8]*z+vp[12];
+      const cy=vp[1]*x+vp[5]*y+vp[9]*z+vp[13];
+      const cz=vp[2]*x+vp[6]*y+vp[10]*z+vp[14];
+      const cw=vp[3]*x+vp[7]*y+vp[11]*z+vp[15];
+      if (cw <= 0.1) return null;
+      const ndx=cx/cw, ndy=cy/cw, ndz=cz/cw;
+      if (ndz < -1 || ndz > 1) return null;
+      return { x: (ndx*0.5+0.5)*w, y: (1-(ndy*0.5+0.5))*h, depth: ndz };
+    }
+  };
+
+  function hex(h) {
+    const n = parseInt(h.replace('#',''), 16);
+    return [((n>>16)&255)/255, ((n>>8)&255)/255, (n&255)/255];
+  }
+  function norm3(x,y,z) {
+    const l = Math.hypot(x,y,z) || 1;
+    return [x/l, y/l, z/l];
+  }
+  function lerp(a,b,t) { return a + (b-a)*t; }
+  function lerp3(a,b,t) { a[0]=lerp(a[0],b[0],t); a[1]=lerp(a[1],b[1],t); a[2]=lerp(a[2],b[2],t); }
+
+  // =========================================================================
+  // 2. WebGL Setup & Stylized Cozy Lighting Shader
+  // =========================================================================
+  const canvas = document.getElementById('glCanvas');
+  const gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' });
+  if (!gl) {
+    document.getElementById('webglError').classList.remove('hidden');
+    return;
+  }
+
+  const VS_SRC = `
+    attribute vec3 aPos;
+    attribute vec3 aNorm;
+    attribute vec3 aCol;
+    attribute float aEmit;
+    uniform mat4 uVP;
+    uniform mat4 uModel;
+    varying vec3 vNorm;
+    varying vec3 vCol;
+    varying vec3 vWorldPos;
+    varying float vEmit;
+    void main() {
+      vec4 wp = uModel * vec4(aPos, 1.0);
+      vWorldPos = wp.xyz;
+      vNorm = normalize(mat3(uModel) * aNorm);
+      vCol = aCol;
+      vEmit = aEmit;
+      gl_Position = uVP * wp;
+    }
+  `;
+
+  const FS_SRC = `
+    precision mediump float;
+    varying vec3 vNorm;
+    varying vec3 vCol;
+    varying vec3 vWorldPos;
+    varying float vEmit;
+    uniform vec3 uSunDir;
+    uniform vec3 uSunCol;
+    uniform vec3 uSkyAmbient;
+    uniform vec3 uGroundAmbient;
+    uniform vec3 uFogCol;
+    uniform vec3 uCamPos;
+    uniform float uEmitBoost;
+    uniform float uAlpha;
+    uniform float uFogStart;
+    uniform float uFogEnd;
+    void main() {
+      vec3 N = normalize(vNorm);
+      vec3 L = normalize(uSunDir);
+      vec3 V = normalize(uCamPos - vWorldPos);
+      float ndl = dot(N, L);
+      float wrap = clamp((ndl + 0.36) / 1.36, 0.0, 1.0);
+      float diff = mix(wrap, smoothstep(0.05, 0.72, wrap), 0.32);
+      float hemi = N.y * 0.5 + 0.5;
+      vec3 amb = mix(uGroundAmbient, uSkyAmbient, hemi);
+      vec3 H = normalize(L + V);
+      float spec = pow(max(dot(N, H), 0.0), 26.0) * 0.16;
+      float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0) * 0.13;
+      vec3 col = vCol * (amb + uSunCol * diff * 0.92) + uSunCol * spec + uSkyAmbient * rim * (0.4 + 0.6 * hemi);
+      col += vCol * vEmit * uEmitBoost;
+      float dist = length(uCamPos - vWorldPos);
+      float fogF = smoothstep(uFogStart, uFogEnd, dist);
+      col = mix(col, uFogCol, fogF);
+      gl_FragColor = vec4(col, uAlpha);
+    }
+  `;
+
+  function compileShader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));
+    return s;
+  }
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VS_SRC));
+  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FS_SRC));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const loc = {
+    aPos: gl.getAttribLocation(prog, 'aPos'),
+    aNorm: gl.getAttribLocation(prog, 'aNorm'),
+    aCol: gl.getAttribLocation(prog, 'aCol'),
+    aEmit: gl.getAttribLocation(prog, 'aEmit'),
+    uVP: gl.getUniformLocation(prog, 'uVP'),
+    uModel: gl.getUniformLocation(prog, 'uModel'),
+    uSunDir: gl.getUniformLocation(prog, 'uSunDir'),
+    uSunCol: gl.getUniformLocation(prog, 'uSunCol'),
+    uSkyAmbient: gl.getUniformLocation(prog, 'uSkyAmbient'),
+    uGroundAmbient: gl.getUniformLocation(prog, 'uGroundAmbient'),
+    uFogCol: gl.getUniformLocation(prog, 'uFogCol'),
+    uCamPos: gl.getUniformLocation(prog, 'uCamPos'),
+    uEmitBoost: gl.getUniformLocation(prog, 'uEmitBoost'),
+    uAlpha: gl.getUniformLocation(prog, 'uAlpha'),
+    uFogStart: gl.getUniformLocation(prog, 'uFogStart'),
+    uFogEnd: gl.getUniformLocation(prog, 'uFogEnd'),
+  };
+
+  // =========================================================================
+  // 3. Mesh Builder (fixed scale() helper & clean interleaved attributes)
+  // =========================================================================
+  class MeshBuilder {
+    constructor() {
+      this.data = [];
+      this.stack = [M4.identity()];
+    }
+    get top() { return this.stack[this.stack.length - 1]; }
+    push(tx=0, ty=0, tz=0, rx=0, ry=0, rz=0, sx=1, sy=1, sz=1) {
+      this.stack.push(M4.multiply(this.top, M4.compose(tx,ty,tz,rx,ry,rz,sx,sy,sz)));
+      return this;
+    }
+    scale(sx, sy, sz) {
+      this.stack[this.stack.length - 1] = M4.scale(this.top, sx, sy, sz);
+      return this;
+    }
+    pop() { this.stack.pop(); return this; }
+    vert(x,y,z, nx,ny,nz, col, emit=0) {
+      const m = this.top;
+      const wx=m[0]*x+m[4]*y+m[8]*z+m[12];
+      const wy=m[1]*x+m[5]*y+m[9]*z+m[13];
+      const wz=m[2]*x+m[6]*y+m[10]*z+m[14];
+      const n = norm3(m[0]*nx+m[4]*ny+m[8]*nz, m[1]*nx+m[5]*ny+m[9]*nz, m[2]*nx+m[6]*ny+m[10]*nz);
+      this.data.push(wx,wy,wz, n[0],n[1],n[2], col[0],col[1],col[2], emit);
+    }
+    tri(a,b,c, na,nb,nc, col, emit=0) {
+      this.vert(a[0],a[1],a[2], na[0],na[1],na[2], col, emit);
+      this.vert(b[0],b[1],b[2], nb[0],nb[1],nb[2], col, emit);
+      this.vert(c[0],c[1],c[2], nc[0],nc[1],nc[2], col, emit);
+    }
+    triFlat(a,b,c, col, emit=0) {
+      const ux=b[0]-a[0], uy=b[1]-a[1], uz=b[2]-a[2];
+      const vx=c[0]-a[0], vy=c[1]-a[1], vz=c[2]-a[2];
+      const n = norm3(uy*vz-uz*vy, uz*vx-ux*vz, ux*vy-uy*vx);
+      this.tri(a,b,c, n,n,n, col, emit);
+    }
+    quadFlat(a,b,c,d, col, emit=0) {
+      this.triFlat(a,b,c,col,emit);
+      this.triFlat(a,c,d,col,emit);
+    }
+    box(w,h,d, colorHex, emit=0, bottomAligned=false) {
+      const c = typeof colorHex === 'string' ? hex(colorHex) : colorHex;
+      const hw=w/2, hd=d/2, y0=bottomAligned?0:-h/2, y1=bottomAligned?h:h/2;
+      this.quadFlat([-hw,y0,hd],[hw,y0,hd],[hw,y1,hd],[-hw,y1,hd], c, emit);
+      this.quadFlat([hw,y0,-hd],[-hw,y0,-hd],[-hw,y1,-hd],[hw,y1,-hd], c, emit);
+      this.quadFlat([-hw,y0,-hd],[-hw,y0,hd],[-hw,y1,hd],[-hw,y1,-hd], c, emit);
+      this.quadFlat([hw,y0,hd],[hw,y0,-hd],[hw,y1,-hd],[hw,y1,hd], c, emit);
+      this.quadFlat([-hw,y1,hd],[hw,y1,hd],[hw,y1,-hd],[-hw,y1,-hd], c, emit);
+      this.quadFlat([-hw,y0,-hd],[hw,y0,-hd],[hw,y0,hd],[-hw,y0,hd], c, emit);
+      return this;
+    }
+    cylinder(rTop, rBot, h, segs, colorHex, emit=0, bottomAligned=false) {
+      const c = typeof colorHex === 'string' ? hex(colorHex) : colorHex;
+      const y0=bottomAligned?0:-h/2, y1=bottomAligned?h:h/2;
+      const slope = (rBot - rTop) / (h || 1);
+      for (let i=0; i<segs; i++) {
+        const a0=(i/segs)*Math.PI*2, a1=((i+1)/segs)*Math.PI*2;
+        const c0=Math.cos(a0), s0=Math.sin(a0), c1=Math.cos(a1), s1=Math.sin(a1);
+        const n0=norm3(c0,slope,s0), n1=norm3(c1,slope,s1);
+        const p0b=[c0*rBot,y0,s0*rBot], p1b=[c1*rBot,y0,s1*rBot];
+        const p0t=[c0*rTop,y1,s0*rTop], p1t=[c1*rTop,y1,s1*rTop];
+        this.tri(p0b,p1t,p1b, n0,n1,n1, c, emit);
+        this.tri(p0b,p0t,p1t, n0,n0,n1, c, emit);
+        if (rTop>0.001) this.tri([0,y1,0], p1t, p0t, [0,1,0],[0,1,0],[0,1,0], c, emit);
+        if (rBot>0.001) this.tri([0,y0,0], p0b, p1b, [0,-1,0],[0,-1,0],[0,-1,0], c, emit);
+      }
+      return this;
+    }
+    cone(r,h,segs,colorHex,emit=0,bottomAligned=true) {
+      return this.cylinder(0, r, h, segs, colorHex, emit, bottomAligned);
+    }
+    sphere(r,lat,lon,colorHex,emit=0) {
+      const c = typeof colorHex === 'string' ? hex(colorHex) : colorHex;
+      for (let i=0; i<lat; i++) {
+        const t0=(i/lat)*Math.PI, t1=((i+1)/lat)*Math.PI;
+        const st0=Math.sin(t0), ct0=Math.cos(t0), st1=Math.sin(t1), ct1=Math.cos(t1);
+        for (let j=0; j<lon; j++) {
+          const p0=(j/lon)*Math.PI*2, p1=((j+1)/lon)*Math.PI*2;
+          const cp0=Math.cos(p0), sp0=Math.sin(p0), cp1=Math.cos(p1), sp1=Math.sin(p1);
+          const n00=[st0*cp0,ct0,st0*sp0], v00=[r*n00[0],r*n00[1],r*n00[2]];
+          const n01=[st0*cp1,ct0,st0*sp1], v01=[r*n01[0],r*n01[1],r*n01[2]];
+          const n10=[st1*cp0,ct1,st1*sp0], v10=[r*n10[0],r*n10[1],r*n10[2]];
+          const n11=[st1*cp1,ct1,st1*sp1], v11=[r*n11[0],r*n11[1],r*n11[2]];
+          if (i!==0) this.tri(v00,v01,v11, n00,n01,n11, c, emit);
+          if (i!==lat-1) this.tri(v00,v11,v10, n00,n11,n10, c, emit);
+        }
+      }
+      return this;
+    }
+    torus(R,r,segMaj,segMin,colorHex,emit=0,arc=Math.PI*2) {
+      const c = typeof colorHex === 'string' ? hex(colorHex) : colorHex;
+      for (let i=0; i<segMaj; i++) {
+        const u0=(i/segMaj)*arc, u1=((i+1)/segMaj)*arc;
+        const cu0=Math.cos(u0), su0=Math.sin(u0), cu1=Math.cos(u1), su1=Math.sin(u1);
+        for (let j=0; j<segMin; j++) {
+          const v0=(j/segMin)*Math.PI*2, v1=((j+1)/segMin)*Math.PI*2;
+          const pt = (cu,su,v) => {
+            const cv=Math.cos(v), sv=Math.sin(v);
+            return { p:[(R+r*cv)*cu,(R+r*cv)*su,r*sv], n:[cv*cu,cv*su,sv] };
+          };
+          const a=pt(cu0,su0,v0), b=pt(cu1,su1,v0), d=pt(cu0,su0,v1), e=pt(cu1,su1,v1);
+          this.tri(a.p,b.p,e.p, a.n,b.n,e.n, c, emit);
+          this.tri(a.p,e.p,d.p, a.n,e.n,d.n, c, emit);
+        }
+      }
+      return this;
+    }
+    disc(rx,rz,segs,colorHex,emit=0) {
+      const c = typeof colorHex === 'string' ? hex(colorHex) : colorHex;
+      for (let i=0; i<segs; i++) {
+        const a0=(i/segs)*Math.PI*2, a1=((i+1)/segs)*Math.PI*2;
+        this.tri([0,0,0],[Math.cos(a1)*rx,0,Math.sin(a1)*rz],[Math.cos(a0)*rx,0,Math.sin(a0)*rz],[0,1,0],[0,1,0],[0,1,0], c, emit);
+      }
+      return this;
+    }
+    shadow(x,z,rx,rz,y=0.028,col='#3a6627') {
+      this.push(x,y,z).disc(rx,rz,14,col,0).pop();
+      return this;
+    }
+    upload() {
+      const arr = new Float32Array(this.data);
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+      return { buf, count: arr.length / 10 };
+    }
+  }
+
+  function bindAndDraw(mesh, modelMat, alpha=1.0) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buf);
+    const stride = 40;
+    gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos,3,gl.FLOAT,false,stride,0);
+    gl.enableVertexAttribArray(loc.aNorm); gl.vertexAttribPointer(loc.aNorm,3,gl.FLOAT,false,stride,12);
+    gl.enableVertexAttribArray(loc.aCol); gl.vertexAttribPointer(loc.aCol,3,gl.FLOAT,false,stride,24);
+    gl.enableVertexAttribArray(loc.aEmit); gl.vertexAttribPointer(loc.aEmit,1,gl.FLOAT,false,stride,36);
+    gl.uniformMatrix4fv(loc.uModel, false, modelMat);
+    gl.uniform1f(loc.uAlpha, alpha);
+    gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+  }
+
+  // =========================================================================
+  // 4. Exterior Village World Builder (Expanded Large Scale!)
+  // =========================================================================
+  const world = new MeshBuilder();
+
+  function addBush(mb, x, y, z, s=1, flowerCol=null) {
+    mb.shadow(x, z, 0.72*s, 0.68*s, y+0.02);
+    mb.push(x, y+0.3*s, z);
+    mb.push(-0.22*s,0.02*s,0.12*s).sphere(0.32*s,7,9,'#3e8c3d').pop();
+    mb.push(0.24*s,0,-0.08*s).sphere(0.29*s,7,9,'#489f44').pop();
+    mb.push(0,0.16*s,0).sphere(0.38*s,8,10,'#55ad4a').pop();
+    mb.push(0.06*s,-0.04*s,0.28*s).sphere(0.25*s,6,8,'#3f933f').pop();
+    if (flowerCol) {
+      for (const [fx,fy,fz] of [[-0.22,0.22,0.28],[0.15,0.34,0.2],[0.26,0.16,0.12],[-0.06,0.44,-0.04]]) {
+        mb.push(fx*s,fy*s,fz*s).sphere(0.095*s,5,6,flowerCol,0.06).pop();
+      }
+    }
+    mb.pop();
+  }
+
+  function addTree(mb, x, y, z, s=1, tint='#4ba142') {
+    mb.shadow(x, z, 1.35*s, 1.25*s, y+0.02);
+    mb.push(x, y, z);
+    mb.cylinder(0.22*s, 0.32*s, 1.35*s, 8, '#8d5b34', 0, true);
+    mb.push(0,1.75*s,0).sphere(1.05*s,9,12,tint).pop();
+    mb.push(-0.62*s,1.48*s,0.28*s).sphere(0.66*s,8,10,'#3e8c3d').pop();
+    mb.push(0.65*s,1.52*s,-0.22*s).sphere(0.64*s,8,10,'#5bb54c').pop();
+    mb.push(0.18*s,2.38*s,0.1*s).sphere(0.65*s,8,10,'#6bc455').pop();
+    mb.pop();
+  }
+
+  function addFence(mb, x0, z0, x1, z1, posts=4, y=0) {
+    const dx=x1-x0, dz=z1-z0, len=Math.hypot(dx,dz), ang=Math.atan2(dx,dz);
+    for (let i=0;i<=posts;i++) {
+      const t=i/posts;
+      mb.push(x0+dx*t, y, z0+dz*t).cylinder(0.11,0.12,0.85,7,'#a86e3c',0,true).push(0,0.85,0).sphere(0.12,5,7,'#bd834d').pop().pop();
+    }
+    mb.push((x0+x1)/2, y+0.34, (z0+z1)/2, 0, ang, 0).box(0.08,0.1,len,'#b77b45').pop();
+    mb.push((x0+x1)/2, y+0.62, (z0+z1)/2, 0, ang, 0).box(0.08,0.1,len,'#b77b45').pop();
+  }
+
+  function addLamppost(mb, x, y, z) {
+    mb.shadow(x, z, 0.48, 0.48, y+0.02);
+    mb.push(x, y, z);
+    mb.cylinder(0.16,0.24,0.28,8,'#3f3558',0,true);
+    mb.cylinder(0.08,0.12,2.15,8,'#4a3d66',0,true);
+    mb.push(0,2.15,0).box(0.42,0.08,0.42,'#3a3052').pop();
+    mb.push(0,2.42,0).box(0.32,0.44,0.32,'#ffe082',0.95).pop();
+    mb.push(0,2.66,0).cone(0.34,0.32,4,'#4a3d66',0,true).pop();
+    mb.pop();
+  }
+
+  function addUmbrella(mb, x, y, z, colorA, colorB='#fff5e6', r=1.15) {
+    mb.shadow(x, z, r*0.95, r*0.95, y+0.02);
+    mb.push(x, y, z);
+    mb.cylinder(0.055,0.065,1.85,6,'#e0d6c6',0,true);
+    mb.push(0,1.72,0).cylinder(0.08,r,0.48,12,colorA,0,true).pop();
+    for (let i=0;i<6;i++) {
+      const a=(i/6)*Math.PI*2;
+      mb.push(Math.cos(a)*r*0.36,1.9,Math.sin(a)*r*0.36,0.08,-a,0.4).box(r*0.42,0.07,0.36,colorB).pop();
+    }
+    mb.push(0,2.22,0).sphere(0.11,5,7,colorB).pop();
+    mb.pop();
+  }
+
+  function addFlowers(mb, x, y, z, count=5, cols=['#ffd54f','#64b5f6','#f48fb1','#ffffff']) {
+    for (let i=0;i<count;i++) {
+      const a=i*2.39996, dist=0.25+(i%3)*0.28;
+      mb.push(x+Math.cos(a)*dist, y+0.14, z+Math.sin(a)*dist).sphere(0.095,5,6,cols[i%cols.length],0.05).pop();
+    }
+  }
+
+  // Reusable mini cottage helper for 02号/03号 customer boarding cottages
+  function addMiniCottage(mb, x, z, roofA, roofB, wallCol, earCol, innerCol, rotY=0) {
+    mb.push(x, 0, z, 0, rotY, 0);
+    mb.shadow(0, 0.15, 2.7, 2.1, 0.028);
+    mb.push(0,0,0).box(3.4,1.9,2.6,wallCol,0,true).pop();
+    mb.push(0,0,0).box(3.6,0.28,2.8,'#a39382',0,true).pop();
+    // Door
+    mb.push(0,0,1.32).box(0.95,1.05,0.12,'#6e4323',0,true).pop();
+    mb.push(0,0.05,1.36).box(0.7,0.9,0.08,'#ffd984',0.65,true).pop();
+    // Windows
+    for (const wx of [-1.05, 1.05]) {
+      mb.push(wx,1.05,1.33).box(0.65,0.62,0.1,'#7d4f2d').pop();
+      mb.push(wx,1.05,1.37).box(0.48,0.46,0.06,'#ffe082',0.9).pop();
+    }
+    // Roof
+    mb.push(0,2.52,0);
+    mb.push(0,-0.08,0.88,0.62,0,0).box(4.0,0.22,2.1,roofA).pop();
+    mb.push(0,-0.08,-0.88,-0.62,0,0).box(4.0,0.22,2.1,roofB).pop();
+    mb.push(0,0.68,0).box(4.1,0.2,0.28,roofB).pop();
+    // Cute cat ears on roof!
+    for (const s of [-1,1]) {
+      mb.push(s*1.0, 0.65, 0.12, 0.08, 0, s*-0.18);
+      mb.push(0,0,0).scale(1,1,0.52).cone(0.58,1.15,4,earCol,0,true).pop();
+      mb.push(0,0.06,0.16).cone(0.38,0.85,3,innerCol,0.05,true).pop();
+      mb.pop();
+    }
+    mb.pop();
+    mb.pop();
+  }
+
+  // Expandable empty plot ("待建专属猫屋地块")
+  function addBuildPlot(mb, x, z) {
+    mb.push(x, 0, z);
+    mb.push(0,0.04,0).box(4.2,0.06,3.4,'#ccb37e').pop();
+    addFence(mb, -2.1,-1.7,2.1,-1.7,2,0);
+    addFence(mb, -2.1,-1.7,-2.1,1.7,2,0);
+    addFence(mb, 2.1,-1.7,2.1,1.7,2,0);
+    // Wooden signboard
+    mb.push(0,0,1.45).box(0.12,0.95,0.12,'#8d5b34',0,true).pop();
+    mb.push(0,0.95,1.45).box(1.15,0.62,0.1,'#fff2d6',0.08).pop();
+    mb.pop();
+  }
+
+  // ---- BIGGER TERRAIN & RIVER ----
+  world.push(0,-1.0,-1.8).box(46,2.0,28.8,'#66a846').pop();
+  world.push(0,-0.02,-1.8).box(45.5,0.08,28.2,'#72b54e').pop();
+  world.push(0,-0.78,12.8).box(46,0.9,1.1,'#c69e66').pop();
+  world.push(0,-1.12,16.5).box(54,0.4,8.0,'#b99b6a').pop();
+  // Surrounding soft outer grass horizon skirt
+  world.push(0,-1.5,-22).box(88,1.0,22,'#5a9443').pop();
+  world.push(-32,-1.5,0).box(22,1.0,46,'#5a9443').pop();
+  world.push(32,-1.5,0).box(22,1.0,46,'#5a9443').pop();
+
+  // Raised Bakery Terrace (left-back)
+  world.push(-14.2,0.26,-6.2).box(11.6,0.56,9.6,'#8ec25b').pop();
+  world.push(-14.2,0.04,-1.3).box(11.8,0.12,0.55,'#c29f6d').pop();
+  world.push(-8.4,0.26,-6.2).box(0.55,0.56,9.7,'#b99667').pop();
+  for (let i=0;i<4;i++) {
+    world.push(-8.1+i*0.36, 0.07*(3-i)+0.06, -4.6).box(0.42,0.14*(4-i),2.2,'#d8cfb8',0,true).pop();
+  }
+
+  // Winding sandy village boulevard paths
+  const paths = [
+    [1.6, 3.0, 12.0, 2.3, 0.05],     // Main central plaza path
+    [9.4, 3.6, 6.2, 2.2, -0.25],     // To hedged lounge lawn
+    [-5.5, 2.4, 7.6, 2.1, -0.22],    // To adventure park & plot 02
+    [-10.8, 0.8, 9.2, 1.9, 0.08],    // Lower left loop
+    [-3.2, -2.5, 2.1, 13.0, 0.0],    // N-S spine
+    [5.8, -6.2, 16.5, 2.0, 0.04],    // Upper avenue
+    [12.8, -2.0, 2.1, 8.8, 0.0],     // East avenue
+    [1.8, 7.2, 2.4, 7.8, 0.0],       // Path to river
+    [2.0, 11.2, 28.0, 1.5, 0.0],     // Long waterfront promenade
+  ];
+  for (const [px,pz,pw,pd,rot] of paths) {
+    world.push(px,0.035,pz,0,rot,0).box(pw,0.04,pd,'#d4b375').pop();
+  }
+  world.push(1.8, 0.04, 1.4).disc(3.6, 2.5, 16, '#c9ab73').pop();
+
+  // ---- 01号 · 云朵房 (HERO PURPLE CAT-EAR COTTAGE) ----
+  const cx=1.8, cz=-1.6;
+  world.push(cx, 0, cz);
+  world.shadow(0.1, 0.25, 4.1, 3.0, 0.028);
+  world.push(0,0,0).box(5.2,2.75,3.9,'#e8cfa6',0,true).pop();
+  world.push(0,0,0).box(5.4,0.38,4.1,'#9c8b78',0,true).pop();
+  for (const [bx,bz] of [[-2.58,1.93],[2.58,1.93],[-2.58,-1.93],[2.58,-1.93]]) {
+    world.push(bx,0,bz).box(0.24,2.8,0.24,'#7d4f2d',0,true).pop();
+  }
+  // Side annex porch
+  world.push(3.15,0,0.45).box(1.9,1.58,2.7,'#dfc195',0,true).pop();
+  world.push(3.35,1.74,0.45,0,0,-0.45).box(2.35,0.26,3.15,'#644099').pop();
+  for (let r=0;r<3;r++) for (let c=0;c<4;c++) {
+    world.push(2.8+r*0.52,2.0-r*0.24,-0.65+c*0.74,0,0,-0.45).cylinder(0.26,0.26,0.14,7,(r+c)%2===0?'#7850b4':'#5e3b92').pop();
+  }
+  // Front arched doorway with warm interior glow
+  world.push(-0.1,0,1.97);
+  world.box(1.48,1.52,0.18,'#6e4323',0,true);
+  world.push(0,1.52,0,Math.PI/2,0,0).cylinder(0.74,0.74,0.18,14,'#6e4323').pop();
+  world.push(0,0.05,0.08).box(1.08,1.35,0.1,'#ffd984',0.62,true).pop();
+  world.push(0,1.4,0.08,Math.PI/2,0,0).cylinder(0.54,0.54,0.1,12,'#ffd984',0.62).pop();
+  world.pop();
+  // Cute puffy cloud emblem right above the door of 01号·云朵房!
+  world.push(-0.1, 2.38, 2.02);
+  world.sphere(0.22,6,8,'#ffffff',0.15);
+  world.push(-0.22,-0.04,0).sphere(0.16,6,7,'#ffffff',0.15).pop();
+  world.push(0.22,-0.04,0).sphere(0.16,6,7,'#ffffff',0.15).pop();
+  world.pop();
+  // Glowing windows + yellow flower boxes
+  for (const wx of [-1.62, 1.46]) {
+    world.push(wx,1.26,1.98);
+    world.box(0.95,0.92,0.14,'#7d4f2d');
+    world.push(0,0,0.05).box(0.74,0.72,0.08,'#ffe082',0.98).pop();
+    world.push(0,0,0.11).box(0.08,0.76,0.06,'#7d4f2d').pop();
+    world.push(0,0,0.11).box(0.78,0.08,0.06,'#7d4f2d').pop();
+    world.push(0,-0.58,0.22).box(1.12,0.26,0.34,'#8b5732').pop();
+    for (let f=-2;f<=2;f++) world.push(f*0.2,-0.36,0.25).sphere(0.11,5,6,f%2===0?'#ffd54f':'#ffea80',0.15).pop();
+    world.pop();
+  }
+  // Ivy vines
+  for (let i=0;i<9;i++) world.push(0.76+Math.sin(i*0.9)*0.3, 0.5+i*0.24, 2.0).sphere(0.14,5,6,i%2===0?'#4ca346':'#63bc54').pop();
+  // Pitched purple scalloped roof
+  world.push(0,3.75,0);
+  world.push(0,-0.1,1.3,0.62,0,0).box(6.1,0.28,3.05,'#6a44a3').pop();
+  world.push(0,-0.1,-1.3,-0.62,0,0).box(6.1,0.28,3.05,'#5a388c').pop();
+  for (const gz of [1.9,-1.9]) world.triFlat([-2.55,-1.0,gz],[2.55,-1.0,gz],[0,1.08,gz],hex('#e8cfa6'));
+  world.push(0,0.94,0).box(6.25,0.26,0.38,'#543284').pop();
+  for (const side of [1,-1]) {
+    for (let r=0;r<4;r++) {
+      const dist=0.52+r*0.63, ry=0.86-r*0.41;
+      for (let c=-3;c<=3;c++) {
+        world.push(c*0.8,ry,side*dist,side*0.62,0,0).cylinder(0.39,0.39,0.16,8,(r+c)%2===0?'#8057be':'#6742a0').pop();
+      }
+    }
+  }
+  // ICONIC GIANT CAT EARS
+  for (const side of [-1,1]) {
+    world.push(side*1.52,0.94,0.15,0.1,0,side*-0.18);
+    world.push(0,0,0).scale(1,1,0.52).cone(0.88,1.78,4,'#6b44a4',0,true).pop();
+    world.push(0,0.08,0.25).cone(0.56,1.3,3,'#f7d5e2',0.06,true).pop();
+    world.pop();
+  }
+  world.push(0,-0.02,1.95,Math.PI/2,0,0).cylinder(0.38,0.38,0.14,12,'#7d4f2d').pop();
+  world.push(0,-0.02,2.0,Math.PI/2,0,0).cylinder(0.28,0.28,0.08,12,'#ffe082',0.98).pop();
+  world.pop(); // roof
+  world.push(-1.9,3.95,-1.0).box(0.7,1.35,0.7,'#9c8b78',0,true).pop();
+  world.push(-1.9,5.3,-1.0).box(0.88,0.22,0.88,'#6f6155',0,true).pop();
+  // Purple/Pink cat tree, food bowls, yarn ball, stone bell arch
+  world.push(-1.42,0,2.62);
+  world.shadow(0,0,0.55,0.55,0.025);
+  world.box(0.82,0.14,0.82,'#8e5fb8',0,true);
+  world.cylinder(0.11,0.11,1.25,8,'#d4b483',0,true);
+  world.push(0,0.82,0).box(0.7,0.14,0.55,'#eb82a8',0,true).pop();
+  world.push(0,1.25,0).cylinder(0.38,0.38,0.16,12,'#9b6ad0',0,true).pop();
+  world.pop();
+  for (const [bx,bz,col,r] of [[0.7,4.4,'#e87a2e',0.42],[2.5,4.7,'#d64545',0.34]]) {
+    world.push(bx,0,bz).shadow(0,0,r+0.12,r+0.12,0.03).cylinder(r*0.86,r,0.26,12,col,0,true).push(0,0.26,0).cylinder(r*0.66,r*0.66,0.04,10,'#6e4526',0,true).pop().pop();
+  }
+  world.push(3.65,0.22,2.85).sphere(0.22,7,9,'#5e9ed6').pop();
+  // Stone Bell Arch
+  world.push(-4.2,0,-0.4,0,0.35,0);
+  world.shadow(0,0,0.9,0.65,0.028);
+  world.push(-0.62,0,0).box(0.36,1.75,0.42,'#a79e96',0,true).pop();
+  world.push(0.62,0,0).box(0.36,1.75,0.42,'#a79e96',0,true).pop();
+  world.push(0,1.75,0).torus(0.62,0.2,12,8,'#b5aba2',0,Math.PI).pop();
+  world.pop();
+  addBush(world,-2.6,0,2.5,0.9,'#64b5f6');
+  addBush(world,1.15,0,2.6,0.65,'#64b5f6');
+  addBush(world,5.3,0,0.6,0.95,'#ffd54f');
+  addLamppost(world,5.0,0,3.6);
+  addFence(world,-3.9,4.0,-1.3,5.0,3,0);
+  world.pop(); // end 01号·云朵房
+
+  // ---- Neighbor Boarding Cottages & Expandable Plots (Big Multi-Customer World!) ----
+  addMiniCottage(world, -7.2, -1.6, '#5ca8c9', '#4589a8', '#f5e8cf', '#5ca8c9', '#f7d5e2', 0.25); // 02号 奶霜小屋
+  addMiniCottage(world, 9.6, -2.5, '#d97a98', '#b85c79', '#fae8dc', '#d97a98', '#ffe3ec', -0.22); // 03号 莓果庭院
+  addBuildPlot(world, -16.8, 1.5);  // 04号 待建地块
+  addBuildPlot(world, 17.5, -2.0);  // 05号 待建地块
+
+  // ---- BAKERY TERRACE ----
+  world.push(-16.2,0.54,-6.8);
+  world.shadow(0,0,2.1,1.8,0.025);
+  world.box(3.2,1.65,2.4,'#f2e0c4',0,true);
+  world.push(0,0.05,1.24).box(1.6,0.85,0.14,'#7d4f2d',0,true).pop();
+  world.push(0,1.62,0).cylinder(0.6,2.35,1.25,12,'#cf3e32',0,true).pop();
+  for (let i=0;i<6;i++) {
+    const a=i*Math.PI/3;
+    world.push(Math.cos(a)*1.38,2.1,Math.sin(a)*1.38).sphere(0.24,6,7,'#fff5e6').pop();
+  }
+  world.pop();
+  world.push(-11.4,0.54,-7.0);
+  world.shadow(0,0,1.3,1.3,0.025);
+  world.cylinder(1.15,1.22,0.6,12,'#d4c3a7',0,true);
+  world.push(0,0.6,0).sphere(1.05,9,12,'#e89d3b').pop();
+  world.push(0,0.62,0.92).box(0.68,0.55,0.3,'#3b2416').pop();
+  world.push(0,0.58,0.98).box(0.46,0.35,0.22,'#ff8f32',0.95).pop();
+  world.push(-0.2,1.4,-0.1).cylinder(0.18,0.22,0.9,8,'#8a7a6a',0,true).pop();
+  world.pop();
+  for (const [ux,uz] of [[-15.6,-3.6],[-12.4,-3.6]]) {
+    world.push(ux,0.54,uz).cylinder(0.7,0.7,0.58,10,'#f5e6c8',0,true).pop();
+    addUmbrella(world,ux,0.54,uz,'#d94c3d','#fff7e8',1.15);
+  }
+  addTree(world,-19.0,0.54,-9.2,1.05,'#4ea845');
+
+  // ---- BLUE-STRIPED POOL & SWING ----
+  world.push(2.0,0,-10.8);
+  world.push(0,0.04,0).box(9.8,0.14,5.0,'#d4a36a').pop();
+  world.push(0,0.09,0).box(8.8,0.08,4.0,'#4fb8de',0.12).pop();
+  for (const sz of [-1.15,0,1.15]) world.push(0,0.135,sz).box(8.4,0.03,0.24,'#e6f7fc',0.15).pop();
+  world.push(-1.9,0.24,-0.45,Math.PI/2,0,0).torus(0.45,0.14,14,8,'#f0719a',0.08).pop();
+  world.push(2.2,0.24,0.55,Math.PI/2,0,0).torus(0.38,0.12,14,8,'#ffd54f',0.08).pop();
+  addFence(world,-4.7,-2.6,4.7,-2.6,6,0);
+  world.pop();
+  world.push(-5.2,0,-10.2);
+  world.shadow(0,0,1.4,0.9,0.025);
+  world.push(-1.1,0,0.4,-0.22,0,0).cylinder(0.08,0.09,2.2,6,'#9c6638',0,true).pop();
+  world.push(-1.1,0,-0.4,0.22,0,0).cylinder(0.08,0.09,2.2,6,'#9c6638',0,true).pop();
+  world.push(1.1,0,0.4,-0.22,0,0).cylinder(0.08,0.09,2.2,6,'#9c6638',0,true).pop();
+  world.push(1.1,0,-0.4,0.22,0,0).cylinder(0.08,0.09,2.2,6,'#9c6638',0,true).pop();
+  world.push(0,2.1,0).box(2.5,0.14,0.16,'#87542a').pop();
+  world.push(-0.42,0.68,0).box(0.45,0.08,0.3,'#f0719a').pop();
+  world.push(0.42,0.68,0).box(0.45,0.08,0.3,'#58b3de').pop();
+  world.pop();
+
+  // ---- WOODEN ADVENTURE PARK (Giant Cat Wheel!) ----
+  world.push(-10.4,0,6.0);
+  world.shadow(0,0,1.8,1.2,0.028);
+  world.push(-0.7,0,0).box(0.32,1.8,1.2,'#8b572c',0,true).pop();
+  world.push(0.7,0,0).box(0.32,1.8,1.2,'#8b572c',0,true).pop();
+  world.push(0,0.08,0).box(2.0,0.16,1.5,'#b8824e',0,true).pop();
+  world.pop();
+  world.push(-15.5,0,6.2);
+  world.shadow(0,0,1.4,1.3,0.028);
+  world.push(-0.85,0,0).box(0.95,1.35,0.95,'#a86e3c',0,true).pop();
+  world.push(1.1,0,0).box(0.95,0.95,0.95,'#b57b47',0,true).pop();
+  world.push(0.12,1.15,0,0,0,-0.2).box(2.2,0.14,0.72,'#d4a36a').pop();
+  world.pop();
+  for (let i=0;i<5;i++) {
+    world.push(-17.8+i*2.4,0,9.8).box(1.6,0.42,0.78,'#965d2e',0,true).push(0,0.42,0).box(1.42,0.1,0.62,'#5e4028',0,true).pop().pop();
+    addFlowers(world,-17.8+i*2.4,0.48,9.8,4,['#ffd54f','#ff8a65','#f48fb1','#81c784']);
+  }
+
+  // ---- HEDGED EVENT LAWN & PET GARDEN ----
+  world.push(13.8,0,4.8);
+  world.push(0,0.04,0).box(8.6,0.08,6.6,'#9e3e36').pop();
+  for (let hx=-4.3;hx<=4.3;hx+=1.42) {
+    world.push(hx,0.48,-3.4).sphere(0.64,6,8,'#3f8c3a').pop();
+    if (Math.abs(hx)>1.1) world.push(hx,0.48,3.4).sphere(0.64,6,8,'#3f8c3a').pop();
+  }
+  for (let hz=-2.1;hz<=2.1;hz+=1.4) {
+    world.push(4.35,0.48,hz).sphere(0.64,6,8,'#3f8c3a').pop();
+    if (Math.abs(hz)>1.2) world.push(-4.35,0.48,hz).sphere(0.64,6,8,'#3f8c3a').pop();
+  }
+  addUmbrella(world,-1.9,0.08,-1.1,'#e86f99','#fff6f0',1.2);
+  addUmbrella(world,2.0,0.08,0.8,'#4ba8c9','#fff8eb',1.2);
+  for (const [qx,qz,col] of [[-1.1,1.3,'#ffd54f'],[0.4,-1.4,'#81c784'],[1.3,-0.9,'#f48fb1'],[-0.6,0.2,'#64b5f6']]) {
+    world.push(qx,0.16,qz).cylinder(0.45,0.5,0.18,10,col).pop();
+  }
+  addLamppost(world,-4.0,0,3.2);
+  addLamppost(world,4.0,0,-3.0);
+  world.pop();
+
+  // Upper-right Fenced Pet Garden
+  world.push(14.5,0,-9.2);
+  world.push(0,0.04,0).box(7.2,0.06,5.6,'#e2cf9f').pop();
+  addFence(world,-3.6,-2.8,3.6,-2.8,4,0);
+  addFence(world,3.6,-2.8,3.6,2.8,4,0);
+  addFence(world,-3.6,-2.8,-3.6,2.8,4,0);
+  addFence(world,-3.6,2.8,-0.9,2.8,2,0);
+  addFence(world,0.9,2.8,3.6,2.8,2,0);
+  addBush(world,-1.8,0,-1.3,0.82,'#f48fb1');
+  addBush(world,2.0,0,0.9,0.75,'#64b5f6');
+  world.pop();
+
+  // Scenic Trees around the huge park
+  for (const [tx,tz,ts,tc] of [
+    [20.2,-7.5,1.2,'#469c40'], [20.5,1.8,1.05,'#55b24a'], [19.8,9.2,0.95,'#489f44'],
+    [-20.8,5.4,1.15,'#4ba142'], [-20.5,-1.5,1.0,'#58b34b'], [-7.8,-13.0,1.2,'#489f44'],
+    [9.4,-13.2,1.1,'#5bb54c'], [17.8,-13.5,1.05,'#469c40'], [7.2,9.2,0.88,'#54b049']
+  ]) addTree(world,tx,0,tz,ts,tc);
+  addFlowers(world,6.2,0.04,7.4,7);
+  addFlowers(world,-2.2,0.04,8.6,6);
+  addFlowers(world,7.2,0.04,-4.4,5);
+
+  const staticWorldMesh = world.upload();
+
+  // =========================================================================
+  // 5. Cutaway 3D Interior Scene: 「01号 · 云朵房」(Cloud Room!)
+  // =========================================================================
+  const roomMb = new MeshBuilder();
+  // Warm honey oak floor (width 11, depth 9)
+  roomMb.push(0,-0.16,0).box(11.4,0.32,9.4,'#cfa474').pop();
+  // Individual wooden plank accents
+  for (let i=-4;i<=4;i++) {
+    roomMb.push(0,0.01,i*0.98).box(11.0,0.02,0.88,i%2===0?'#d9b182':'#cf9f6d').pop();
+  }
+  // Cutaway back wall (-Z) & left wall (-X) in cozy cloud-cream & sky pastel!
+  roomMb.push(0,2.5,-4.6).box(11.4,5.0,0.32,'#f7f0e6').pop();
+  roomMb.push(0,0.65,-4.42).box(11.2,1.3,0.08,'#dfeaf5').pop(); // Soft sky-blue wainscoting
+  roomMb.push(0,1.3,-4.38).box(11.2,0.12,0.14,'#fffaf2').pop();
+  roomMb.push(-5.6,2.5,0).box(0.32,5.0,9.4,'#f0e5d7').pop();
+  roomMb.push(-5.42,0.65,0).box(0.08,1.3,9.2,'#d8e5f2').pop();
+  roomMb.push(-5.38,1.3,0).box(0.14,0.12,9.2,'#fffaf2').pop();
+
+  // Big Arched Sunlit Picture Window on back wall overlooking sky & clouds
+  roomMb.push(-1.2,2.75,-4.42);
+  roomMb.box(3.4,2.1,0.14,'#8c5e3a');
+  roomMb.push(0,0,0.06).box(3.0,1.76,0.06,'#9bd6f5',0.48).pop();
+  roomMb.push(0,0.9,0.06,Math.PI/2,0,0).cylinder(1.5,1.5,0.06,16,'#9bd6f5',0.48).pop();
+  // Cute fluffy clouds visible through window
+  roomMb.push(-0.65,0.2,0.1).sphere(0.35,6,8,'#ffffff',0.55).pop();
+  roomMb.push(-0.35,0.12,0.1).sphere(0.28,6,8,'#ffffff',0.55).pop();
+  roomMb.push(0.7,-0.1,0.1).sphere(0.3,6,8,'#ffffff',0.55).pop();
+  // Window wooden mullions
+  roomMb.push(0,0,0.12).box(0.12,2.05,0.06,'#8c5e3a').pop();
+  roomMb.push(0,-0.1,0.12).box(3.1,0.12,0.06,'#8c5e3a').pop();
+  // Window sill with cute potted plant
+  roomMb.push(0,-1.05,0.3).box(3.6,0.18,0.65,'#e3cbb0').pop();
+  roomMb.push(1.15,-0.82,0.3).cylinder(0.2,0.15,0.32,8,'#d4734e',0,true).pop();
+  roomMb.push(1.15,-0.38,0.3).sphere(0.28,6,8,'#54a84c').pop();
+  roomMb.pop();
+
+  // Puffy 3D Cloud Wall Decorations on right half of back wall (01号·云朵房 signature!)
+  for (const [cxw,cyw,cs] of [[2.8,3.6,1.0],[3.7,2.85,0.75]]) {
+    roomMb.push(cxw,cyw,-4.34);
+    roomMb.sphere(0.42*cs,7,9,'#ffffff',0.15);
+    roomMb.push(-0.38*cs,-0.08*cs,0).sphere(0.3*cs,6,8,'#ffffff',0.15).pop();
+    roomMb.push(0.38*cs,-0.08*cs,0).sphere(0.3*cs,6,8,'#ffffff',0.15).pop();
+    roomMb.pop();
+  }
+
+  // Fluffy CLOUD-SHAPED FLOOR RUG in center of room!
+  roomMb.push(0.2, 0.035, 0.5);
+  roomMb.disc(2.4, 1.75, 18, '#e8f4fc', 0.05);
+  roomMb.push(-1.55,0,-0.45).disc(1.25,1.05,14,'#e8f4fc',0.05).pop();
+  roomMb.push(1.55,0,0.25).disc(1.3,1.0,14,'#e8f4fc',0.05).pop();
+  roomMb.push(0,0.01,0).disc(1.9,1.25,16,'#d8ecfa',0.05).pop();
+  roomMb.pop();
+
+  // Cozy Cloud Cat Bed / Plush Sofa (back-left)
+  roomMb.push(-3.4, 0, -2.1);
+  roomMb.shadow(0,0,1.45,1.05,0.03,'#9e7c58');
+  roomMb.push(0,0.22,0).scale(1.35,0.55,1.0).sphere(0.92,8,12,'#f7b8cc').pop();
+  roomMb.push(0,0.26,0.08).scale(1.05,0.32,0.75).sphere(0.86,8,10,'#fff7f0').pop();
+  // Cute pillow back
+  roomMb.push(0,0.55,-0.62).scale(1.3,0.65,0.45).sphere(0.75,7,10,'#ffffff').pop();
+  roomMb.pop();
+
+  // Multi-Tier Purple & Pink Cat Tree Tower (back-right corner!)
+  roomMb.push(3.55, 0, -2.6);
+  roomMb.shadow(0,0,1.45,1.45,0.03,'#9e7c58');
+  roomMb.box(2.1,0.24,1.9,'#8e5fb8',0,true);
+  // Posts
+  roomMb.push(-0.65,0.24,-0.35).cylinder(0.16,0.16,2.1,8,'#d4b483',0,true).pop();
+  roomMb.push(0.65,0.24,0.35).cylinder(0.16,0.16,1.5,8,'#d4b483',0,true).pop();
+  roomMb.push(0.05,0.24,-0.5).cylinder(0.14,0.14,3.05,8,'#d4b483',0,true).pop();
+  // Condo cube box
+  roomMb.push(0.65,0.24,-0.45).box(1.05,0.95,0.95,'#a675d1',0,true).pop();
+  roomMb.push(0.65,0.68,0.04).cylinder(0.28,0.28,0.08,10,'#4f3469',0,false).pop();
+  // Mid pink perch
+  roomMb.push(-0.55,1.45,0.1).box(1.2,0.18,0.95,'#f293b3',0,true).pop();
+  // High lookout cloud cushion!
+  roomMb.push(0.05,3.25,-0.5).cylinder(0.68,0.68,0.22,14,'#ffffff',0.06,true).pop();
+  roomMb.push(-0.65,2.3,-0.35).cylinder(0.52,0.52,0.2,12,'#9b6ad0',0,true).pop();
+  roomMb.pop();
+
+  // Wall-mounted wooden climbing steps (left wall)
+  for (let i=0;i<3;i++) {
+    roomMb.push(-4.95, 1.45 + i*0.68, -2.0 + i*1.15).box(0.85,0.16,0.95,'#c98c53').pop();
+  }
+  // Cute wooden side cabinet & cozy floor lamp
+  roomMb.push(-4.5, 0, 2.3).box(1.15,1.1,1.6,'#e8d1b5',0,true).pop();
+  roomMb.push(-4.5, 1.1, 2.3).cylinder(0.28,0.34,0.42,10,'#ffd984',0.85,true).pop();
+
+  // Warm standing floor lamp near right side
+  roomMb.push(4.3, 0, 1.8);
+  roomMb.shadow(0,0,0.65,0.65,0.03,'#9e7c58');
+  roomMb.cylinder(0.32,0.38,0.12,12,'#7d5ba6',0,true);
+  roomMb.cylinder(0.07,0.08,2.55,8,'#a38767',0,true);
+  roomMb.push(0,2.55,0).cylinder(0.36,0.56,0.65,12,'#ffe399',0.95,true).pop();
+  roomMb.pop();
+
+  // Smart Food & Water Dispenser Station (front-left)
+  roomMb.push(-1.8, 0, 2.5);
+  roomMb.box(1.65,0.18,0.85,'#fff4e8',0,true);
+  roomMb.push(-0.42,0.18,0).cylinder(0.28,0.32,0.2,12,'#e87a2e',0,true).pop();
+  roomMb.push(0.42,0.18,0).cylinder(0.28,0.32,0.2,12,'#4fb8de',0,true).pop();
+  roomMb.pop();
+
+  // Potted monstera-style indoor plant
+  roomMb.push(-4.3, 0, -3.5);
+  roomMb.cylinder(0.38,0.28,0.62,10,'#d4734e',0,true);
+  roomMb.push(0,0.98,0).sphere(0.46,7,9,'#48a146').pop();
+  roomMb.push(-0.26,1.25,0.18).sphere(0.32,6,8,'#5bb54c').pop();
+  roomMb.push(0.28,1.18,-0.12).sphere(0.3,6,8,'#3f8c3a').pop();
+  roomMb.pop();
+
+  // Yarn ball & cushion toys on cloud rug
+  roomMb.push(1.8, 0.25, 1.9).sphere(0.24,7,9,'#5e9ed6').pop();
+  roomMb.push(2.4, 0.16, 1.1).cylinder(0.55,0.58,0.2,12,'#ffd54f').pop();
+
+  const roomMesh = roomMb.upload();
+
+  // =========================================================================
+  // 6. Dynamic Actors & Coat Presets
+  // =========================================================================
+  const COATS = {
+    orange: { label:'橘白虎斑', body:'#ee9034', stripe:'#c9621e', belly:'#fff0db' },
+    white:  { label:'纯白软团', body:'#f7f4f0', stripe:null,      belly:'#ffffff' },
+    calico: { label:'招财三花', body:'#fff4e3', stripe:'#e07a32', belly:'#382a27' },
+    black:  { label:'玄猫煤球', body:'#3f2d2c', stripe:'#2a1c1b', belly:'#523c3a' },
+    grey:   { label:'银灰美短', body:'#8a919c', stripe:'#5e646e', belly:'#e4e8ed' },
+    cream:  { label:'奶霜布偶', body:'#f0d5b5', stripe:'#9e7a62', belly:'#fff8ef' }
+  };
+
+  function createCatMesh(coatKey='orange', isHero=false) {
+    const c = COATS[coatKey] || COATS.orange;
+    const mb = new MeshBuilder();
+    const s = isHero ? 1.25 : 1.0;
+    mb.push(0,0.38*s,0);
+    mb.push(0,0,0).scale(0.85,0.78,1.15).sphere(0.36*s,8,10,c.body).pop();
+    mb.push(0,-0.1*s,0.04*s).scale(0.68,0.55,0.92).sphere(0.3*s,6,8,c.belly).pop();
+    if (c.stripe) {
+      mb.push(0,0.2*s,-0.05*s).box(0.32*s,0.14*s,0.09*s,c.stripe).pop();
+      mb.push(0,0.18*s,-0.22*s).box(0.28*s,0.12*s,0.08*s,c.stripe).pop();
+    }
+    mb.push(0,0.22*s,0.36*s);
+    mb.sphere(0.27*s,8,10,c.body);
+    for (const side of [-1,1]) {
+      mb.push(side*0.16*s,0.2*s,0.02*s,0,0,side*-0.22).cone(0.11*s,0.22*s,4,c.body,0,true).pop();
+      mb.push(side*0.16*s,0.2*s,0.08*s,0,0,side*-0.22).cone(0.065*s,0.14*s,3,'#f7b8cc',0,true).pop();
+    }
+    mb.push(-0.09*s,0.03*s,0.23*s).sphere(0.04*s,5,6,'#1f1a1c').pop();
+    mb.push(0.09*s,0.03*s,0.23*s).sphere(0.04*s,5,6,'#1f1a1c').pop();
+    mb.push(0,-0.03*s,0.26*s).sphere(0.035*s,4,5,'#f28ca6').pop();
+    if (isHero) mb.push(0,0.31*s,0.02*s).cylinder(0.13*s,0.1*s,0.13*s,6,'#ffd54f',0.35,true).pop();
+    mb.pop();
+    for (const [lx,lz] of [[-0.16,0.2],[0.16,0.2],[-0.16,-0.2],[0.16,-0.2]]) {
+      mb.push(lx*s,-0.26*s,lz*s).cylinder(0.075*s,0.08*s,0.22*s,6,c.belly,0,true).pop();
+    }
+    mb.push(0,0.16*s,-0.42*s,-0.55,0,0).cylinder(0.06*s,0.075*s,0.48*s,6,c.stripe||c.body,0,true).pop();
+    mb.pop();
+    return mb.upload();
+  }
+
+  function createVillagerMesh(hairCol, outfitCol, topHat=false) {
+    const mb = new MeshBuilder();
+    mb.cylinder(0.22,0.34,0.68,8,outfitCol,0,true);
+    mb.push(0,0.94,0).sphere(0.32,8,10,'#f7d6be').pop();
+    mb.push(0,1.02,-0.05).sphere(0.33,7,9,hairCol).pop();
+    mb.push(-0.1,0.92,0.29).sphere(0.042,4,5,'#1f1a1c').pop();
+    mb.push(0.1,0.92,0.29).sphere(0.042,4,5,'#1f1a1c').pop();
+    if (topHat) {
+      mb.push(0,1.24,0).cylinder(0.42,0.42,0.08,10,'#2a2335',0,true).pop();
+      mb.push(0,1.32,0).cylinder(0.26,0.26,0.48,10,'#2a2335',0,true).pop();
+      mb.push(0,1.34,0).cylinder(0.275,0.275,0.09,10,'#d64545',0,true).pop();
+    }
+    return mb.upload();
+  }
+
+  // Reusable small dynamic meshes
+  const bellMesh = (() => {
+    const mb = new MeshBuilder();
+    mb.push(0,-0.58,0).cylinder(0.18,0.34,0.56,10,'#f5c242',0.12).pop();
+    mb.push(0,-0.86,0).sphere(0.12,6,8,'#c9931e').pop();
+    return mb.upload();
+  })();
+  const wheelMesh = (() => {
+    const mb = new MeshBuilder();
+    mb.torus(1.65,0.16,22,10,'#c89252');
+    for (let i=0;i<12;i++) {
+      const a=(i/12)*Math.PI*2;
+      mb.push(Math.cos(a)*1.65,Math.sin(a)*1.65,0,0,0,a).box(0.16,0.14,0.92,'#a36b38').pop();
+    }
+    return mb.upload();
+  })();
+  const waterMesh = new MeshBuilder().box(56,0.2,8.2,'#4ba8cf',0.08).upload();
+  const rippleMesh = new MeshBuilder().box(2.4,0.04,0.22,'#c8f0ff',0.32).upload();
+  const smokeMesh = new MeshBuilder().sphere(0.32,6,8,'#f5f2eb',0.08).upload();
+  const fireflyMesh = new MeshBuilder().sphere(0.11,5,6,'#ffe57f',1.4).upload();
+  const treatMesh = new MeshBuilder().box(0.32,0.14,0.18,'#ffbe55',0.25).upload();
+
+  const topHatVillager = createVillagerMesh('#4a3531','#f5f0e8',true);
+  const caretakerVillager = createVillagerMesh('#7d5ba6','#5e4290',false);
+
+  const catMeshes = {
+    orange: createCatMesh('orange', false),
+    hero:   createCatMesh('orange', true),
+    white:  createCatMesh('white',  false),
+    calico: createCatMesh('calico', false),
+    black:  createCatMesh('black',  false),
+    grey:   createCatMesh('grey',   false),
+    cream:  createCatMesh('cream',  false),
+  };
+
+  // Resident records (persisted in localStorage)
+  const defaultResidents = [
+    { id:'meibao', name:'美宝大咪', age:'3岁', coat:'orange', isHero:true, room:'cloud_room', likes:['爱吃小鱼干','粘人求摸','欢迎迎宾'], frontImg:null, backImg:null },
+    { id:'nuonuo', name:'云朵奶团', age:'1岁半', coat:'white', isHero:false, room:'cloud_room', likes:['喜欢晒太阳','安静看窗外'], frontImg:null, backImg:null }
+  ];
+
+  let residents = [...defaultResidents];
+  try {
+    const saved = JSON.parse(localStorage.getItem('meibao_residents_v1') || 'null');
+    if (Array.isArray(saved) && saved.length > 0) residents = saved;
+  } catch (e) {}
+
+  function saveResidents() {
+    try { localStorage.setItem('meibao_residents_v1', JSON.stringify(residents)); } catch (e) {}
+  }
+
+  // Outdoor village cats
+  const worldCats = [
+    { id:'meibao', name:'美宝大咪', mesh:catMeshes.hero, pts:[[1.1,3.0],[2.9,3.1],[3.4,4.4],[1.4,4.8],[-0.6,3.8]], speed:0.22, t:0, hop:0, x:1.1, y:0, z:3.0, rot:0, line:'点击我背后的 01号·云朵房，就可以进屋看我啦！' },
+    { id:'coal', name:'小煤球', mesh:catMeshes.black, pts:[[6.5,4.2],[7.6,3.2],[6.0,2.5]], speed:0.14, t:0.4, hop:0, x:6.5, y:0, z:4.2, rot:0, line:'路灯下晒月亮最舒服～' },
+    { id:'snow', name:'雪球', mesh:catMeshes.white, pts:[[12.6,4.6],[14.6,3.8],[13.8,5.6]], speed:0.12, t:1.1, hop:0, x:12.6, y:0.08, z:4.6, rot:0, line:'草坪派对等大家入驻！' },
+    { id:'calico', name:'三花酱', mesh:catMeshes.calico, pts:[[-13.8,-3.2],[-15.2,-4.6],[-12.4,-4.8]], speed:0.16, t:0.7, hop:0, x:-13.8, y:0.54, z:-3.2, rot:0, line:'刚出炉的小鱼干面包好香！' },
+    { id:'orange', name:'橘宝', mesh:catMeshes.orange, pts:[[-8.8,5.8],[-10.8,7.6],[-13.0,6.8]], speed:0.24, t:0.2, hop:0, x:-8.8, y:0, z:5.8, rot:0, line:'今天跑轮又破纪录啦！' },
+    { id:'grey', name:'灰咪', mesh:catMeshes.grey, pts:[[13.4,-9.0],[15.4,-8.2],[14.8,-10.2]], speed:0.15, t:1.8, hop:0, x:13.4, y:0.04, z:-9.0, rot:0, line:'花园晒太阳真惬意～' }
+  ];
+
+  // Dynamic interior cats inside 01号·云朵房
+  let roomCats = [];
+  function syncRoomCats() {
+    const cloudCats = residents.filter(r => r.room === 'cloud_room');
+    const paths = [
+      [[0.2, 0.4], [1.6, 0.8], [0.4, 2.0], [-1.0, 1.3]],
+      [[-2.2, -0.6], [-0.8, -1.6], [-1.8, -2.1], [-2.8, -1.4]],
+      [[1.9, -1.1], [0.8, -1.9], [2.4, -0.2], [1.8, 0.9]],
+      [[-0.2, -0.2], [1.1, 1.9], [-1.3, 2.2], [-0.6, 0.5]]
+    ];
+    roomCats = cloudCats.map((r, idx) => ({
+      id: r.id,
+      name: r.name,
+      age: r.age,
+      likes: r.likes || [],
+      coat: r.coat,
+      mesh: r.isHero ? catMeshes.hero : (catMeshes[r.coat] || catMeshes.orange),
+      pts: paths[idx % paths.length],
+      speed: 0.16 + (idx % 3) * 0.04,
+      t: idx * 0.65,
+      hop: 0,
+      x: paths[idx % paths.length][0][0],
+      y: 0,
+      z: paths[idx % paths.length][0][1],
+      rot: 0,
+      line: r.isHero ? '欢迎光临 01号·云朵房！' : `${r.age} · ${(r.likes||['爱打滚']).slice(0,2).join('、')}`
+    }));
+  }
+  syncRoomCats();
+
+  // Falling treats animation inside Cloud Room
+  let fallingTreats = [];
+
+  // =========================================================================
+  // 7. Zone Metadata & Scene Switching (World <-> 01号·云朵房 Interior)
+  // =========================================================================
+  const ZONES = {
+    overview: {
+      icon:'🗺️', title:'美宝大咪 · 3D 猫咪小镇',
+      meta:'已建 3 间猫屋 · 2 块待建地块 · 线上线下联动',
+      desc:'超大可扩展 3D 猫咪小镇首页：门店客户上传猫咪正/反面照片和档案后，即可在这里生成专属 3D 猫咪并建造自己的猫屋。点击「01号 · 云朵房」立即推门进入屋内 3D 场景。',
+      tags:['超大可扩展地图','照片档案入驻','点击进屋互动'],
+      cta:'☁️ 进入云朵房',
+      cam:{ target:[0.5,0.6,-0.8], yaw:0.28, pitch:0.56, dist:35.5 },
+      pin:null
+    },
+    cloud_room: {
+      icon:'☁️', title:'01号 · 云朵房（可进屋）',
+      meta:'标准寄养套房 · 当前入住 ' + residents.filter(r=>r.room==='cloud_room').length + ' 只',
+      desc:'镇中心紫瓦猫耳主屋就是首间示范房「01号 · 云朵房」。屋内配备云朵地毯、阳光拱窗、紫粉猫爬架、软垫猫窝和智能喂食盆，点击即可推门进入。',
+      tags:['已建成示范房','支持 360° 看屋内','支持新猫入住'],
+      cta:'🚪 推门进入 01号·云朵房',
+      cam:{ target:[1.8,1.6,0.4], yaw:0.22, pitch:0.42, dist:13.2 },
+      pin:{ x:1.8, y:6.4, z:-1.4, online:'☁️ 01号·云朵房（点我进屋）', offline:'🏠 01号实体寄养房映射' }
+    },
+    bakery: {
+      icon:'🥐', title:'阳光烘焙咖啡坊',
+      meta:'公共配套区 · 联名周边与茶歇',
+      desc:'蘑菇顶烘焙屋与圆顶烤炉，未来可打通线下门店咖啡/猫零食点单核销，消费即解锁线上专属猫粮道具。',
+      tags:['炊烟动画','线下核销联动'],
+      cta:'☕ 查看 01号·云朵房',
+      cam:{ target:[-13.5,1.6,-5.2], yaw:0.48, pitch:0.46, dist:14.2 },
+      pin:{ x:-14.0, y:4.6, z:-6.5, online:'🥐 烘焙商城', offline:'☕ 线下点单联动' }
+    },
+    pool: {
+      icon:'🏊', title:'蓝波泳池乐园',
+      meta:'公共玩乐区 · 夏日互动小游戏',
+      desc:'条纹蓝波泳池搭配粉黄泳圈和秋千架，适合放轻量 H5 接鱼小游戏或线下地面波纹投影。',
+      tags:['泳圈漂浮','小游戏入口'],
+      cta:'☁️ 进入云朵房',
+      cam:{ target:[1.6,0.8,-10.2], yaw:0.16, pitch:0.52, dist:14.6 },
+      pin:{ x:2.0, y:2.3, z:-10.8, online:'🏊 泳池乐园', offline:'✨ 互动投影点' }
+    },
+    wheel: {
+      icon:'🎡', title:'木作探险跑酷区',
+      meta:'公共运动区 · 可接智能跑轮硬件',
+      desc:'巨型木质猫咪跑轮实时旋转，若线下门店接入传感器，真实猫咪每跑一圈即可驱动 3D 跑轮同步加速。',
+      tags:['旋转大跑轮','IoT 传感器联动'],
+      cta:'☁️ 进入云朵房',
+      cam:{ target:[-11.2,1.4,6.2], yaw:0.42, pitch:0.45, dist:12.8 },
+      pin:{ x:-10.4, y:4.1, z:6.0, online:'🎡 活力排行榜', offline:'📡 智能跑轮同步' }
+    },
+    lawn: {
+      icon:'⛺', title:'绿篱露营活动草坪',
+      meta:'社交广场 · 线下活动签到映射',
+      desc:'绿篱围合的派对广场与宠物花园，线下猫友聚会或领养日扫码签到后，专属猫咪会同步现身草坪。',
+      tags:['派对广场','宠物花园'],
+      cta:'☁️ 进入云朵房',
+      cam:{ target:[13.6,1.0,4.5], yaw:-0.42, pitch:0.48, dist:14.8 },
+      pin:{ x:13.8, y:3.2, z:4.6, online:'⛺ 派对草坪', offline:'🎟️ 活动签到点' }
+    }
+  };
+
+  // Extra passive pins for neighboring houses & empty expandable plots
+  const EXTRA_PINS = [
+    { key:'plot_02', x:-7.2, y:3.7, z:-1.6, online:'🏠 02号·奶霜小屋', offline:'🏠 02号寄养房', action:()=>showToast('02号·奶霜小屋将在下一批开放屋内 3D 场景') },
+    { key:'plot_03', x:9.6, y:3.7, z:-2.5, online:'🏠 03号·莓果庭院', offline:'🏠 03号寄养房', action:()=>showToast('03号·莓果庭院将在下一批开放屋内 3D 场景') },
+    { key:'plot_04', x:-16.8, y:1.9, z:1.5, online:'＋ 待建专属猫屋', offline:'📍 预留扩建地块', action:()=>openCheckinModal() },
+    { key:'plot_05', x:17.5, y:1.9, z:-2.0, online:'＋ 待建专属猫屋', offline:'📍 预留扩建地块', action:()=>openCheckinModal() }
+  ];
+
+  // Time-of-day lighting presets
+  const LIGHTING = {
+    day:    { bg:[0.54,0.80,0.94], sunDir:[-0.48,0.82,0.46], sunCol:[1.05,0.98,0.84], skyAmb:[0.48,0.58,0.68], groundAmb:[0.26,0.32,0.22], fogCol:[0.66,0.85,0.94], emitBoost:0.25 },
+    sunset: { bg:[0.89,0.56,0.42], sunDir:[-0.82,0.34,0.42], sunCol:[1.18,0.68,0.38], skyAmb:[0.48,0.38,0.54], groundAmb:[0.26,0.18,0.16], fogCol:[0.86,0.59,0.46], emitBoost:0.95 },
+    night:  { bg:[0.09,0.11,0.22], sunDir:[0.35,0.72,-0.52], sunCol:[0.45,0.55,0.88], skyAmb:[0.20,0.24,0.42], groundAmb:[0.09,0.11,0.16], fogCol:[0.11,0.14,0.26], emitBoost:1.55 }
+  };
+  const ROOM_LIGHTING = {
+    day:    { bg:[0.88,0.93,0.97], sunDir:[0.42,0.84,0.62], sunCol:[1.02,0.97,0.88], skyAmb:[0.58,0.60,0.64], groundAmb:[0.36,0.31,0.26], fogCol:[0.88,0.93,0.97], emitBoost:0.35 },
+    sunset: { bg:[0.95,0.76,0.66], sunDir:[-0.35,0.55,0.72], sunCol:[1.15,0.76,0.52], skyAmb:[0.56,0.48,0.52], groundAmb:[0.34,0.26,0.22], fogCol:[0.95,0.76,0.66], emitBoost:0.95 },
+    night:  { bg:[0.16,0.16,0.26], sunDir:[0.2,0.8,0.4],    sunCol:[0.58,0.52,0.44], skyAmb:[0.34,0.30,0.36], groundAmb:[0.22,0.18,0.16], fogCol:[0.16,0.16,0.26], emitBoost:1.6 }
+  };
+
+  let state = {
+    scene: 'world', // 'world' | 'cloud_room'
+    zone: 'overview',
+    mode: 'online',
+    time: 'day',
+    showPins: true,
+    affection: 0,
+    cam: { yaw:0.28, pitch:0.56, dist:35.5, target:[0.5,0.6,-0.8] },
+    goal: { yaw:0.28, pitch:0.56, dist:35.5, target:[0.5,0.6,-0.8] }
+  };
+
+  const curLight = {
+    bg:[...LIGHTING.day.bg], sunDir:[...LIGHTING.day.sunDir], sunCol:[...LIGHTING.day.sunCol],
+    skyAmb:[...LIGHTING.day.skyAmb], groundAmb:[...LIGHTING.day.groundAmb], fogCol:[...LIGHTING.day.fogCol], emitBoost:0.25
+  };
+
+  // =========================================================================
+  // 8. UI Logic & Check-in Modal
+  // =========================================================================
+  const pinsLayer = document.getElementById('pinsLayer');
+  const fxLayer = document.getElementById('fxLayer');
+  const detailCard = document.getElementById('detailCard');
+  const openCardBtn = document.getElementById('openCardBtn');
+  const residentListEl = document.getElementById('residentList');
+  const toastEl = document.getElementById('toast');
+  let toastTimer = null;
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.style.opacity = '1';
+    toastEl.style.transform = 'translate(-50%, 0)';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastEl.style.opacity = '0';
+      toastEl.style.transform = 'translate(-50%, -6px)';
+    }, 2400);
+  }
+
+  function spawnHeart(x, y, emoji='💖') {
+    const el = document.createElement('div');
+    el.className = 'heart-pop fixed text-lg font-bold drop-shadow';
+    el.style.left = x + 'px'; el.style.top = y + 'px';
+    el.textContent = emoji;
+    fxLayer.appendChild(el);
+    setTimeout(() => el.remove(), 1300);
+  }
+
+  function renderResidentList() {
+    const list = residents.filter(r => r.room === 'cloud_room');
+    residentListEl.innerHTML = `<div class="text-xs font-semibold text-[var(--muted-foreground)] mb-1">入住档案（${list.length} 只）</div>` +
+      list.map(r => {
+        const thumb = r.frontImg
+          ? `<img src="${r.frontImg}" class="w-7 h-7 rounded-lg object-cover shrink-0 border border-[var(--border)]" />`
+          : `<div class="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center text-xs" style="background:${(COATS[r.coat]||COATS.orange).body}; color:#fff;">🐱</div>`;
+        const backBadge = r.backImg ? `<img src="${r.backImg}" title="反面照片" class="w-6 h-6 rounded-md object-cover shrink-0 border border-[var(--border)]" />` : '';
+        return `<div class="flex items-center justify-between gap-2 bg-purple-50/80 rounded-xl px-2 py-1.5 border border-[var(--border)]">
+          <div class="flex items-center gap-2 min-w-0">
+            ${thumb}
+            <div class="min-w-0 leading-tight">
+              <div class="text-xs font-semibold truncate text-[var(--foreground)]">${r.name} <span class="font-normal text-[var(--muted-foreground)]">${r.age}</span></div>
+              <div class="text-xs text-[var(--muted-foreground)] truncate">${(r.likes||[]).slice(0,2).join(' · ') || '喜欢美宝大咪小镇'}</div>
+            </div>
+          </div>
+          ${backBadge}
+        </div>`;
+      }).join('');
+  }
+
+  function updateUI() {
+    const inRoom = state.scene === 'cloud_room';
+    document.getElementById('backToWorldBtn').classList.toggle('hidden', !inRoom);
+    document.getElementById('worldDock').classList.toggle('hidden', inRoom);
+    document.getElementById('roomDock').classList.toggle('hidden', !inRoom);
+
+    if (inRoom) {
+      document.getElementById('headerTitle').textContent = '01号 · 云朵房';
+      document.getElementById('headerBadge').textContent = '屋内 3D';
+      document.getElementById('headerSub').textContent = '拖动环视云朵房 · 点击猫咪互动 · 下方投喂小鱼干';
+      document.getElementById('cardIcon').textContent = '☁️';
+      document.getElementById('cardTitle').textContent = '01号 · 云朵房（室内实景）';
+      const cnt = residents.filter(r => r.room === 'cloud_room').length;
+      document.getElementById('cardMeta').textContent = `${state.mode==='online'?'线上实时云探视':'线下实体房传感器同步'} · 已入住 ${cnt} 只`;
+      document.getElementById('cardDesc').textContent = '这是您要求先建好的第一间房「云朵房」：配备云朵地毯、阳光拱窗、紫粉猫爬架、软垫猫窝与智能食盆，所有登记入驻此房的猫咪都会在这里自由活动。';
+      document.getElementById('cardTags').innerHTML = ['360° 屋内漫游','云朵地毯','猫爬架 / 食盆'].map(t =>
+        `<span class="text-xs px-2 py-0.5 rounded-full border border-[var(--border)] bg-purple-50/80">${t}</span>`
+      ).join('');
+      residentListEl.classList.remove('hidden');
+      renderResidentList();
+      document.getElementById('primaryActionBtn').textContent = '➕ 登记新猫入住';
+    } else {
+      const z = ZONES[state.zone];
+      document.getElementById('headerTitle').textContent = '美宝大咪';
+      document.getElementById('headerBadge').textContent = '3D 小镇';
+      document.getElementById('headerSub').textContent = '点击「01号 · 云朵房」进入屋内 3D 场景';
+      document.getElementById('cardIcon').textContent = z.icon;
+      document.getElementById('cardTitle').textContent = z.title;
+      document.getElementById('cardMeta').textContent = state.zone === 'cloud_room'
+        ? `已入住 ${residents.filter(r=>r.room==='cloud_room').length} 只 · 点击即可推门进屋`
+        : z.meta;
+      document.getElementById('cardDesc').textContent = z.desc;
+      document.getElementById('cardTags').innerHTML = z.tags.map(t =>
+        `<span class="text-xs px-2 py-0.5 rounded-full border border-[var(--border)] bg-purple-50/80">${t}</span>`
+      ).join('');
+      residentListEl.classList.add('hidden');
+      document.getElementById('primaryActionBtn').textContent = z.cta;
+    }
+
+    document.querySelectorAll('.zone-btn').forEach(btn => {
+      const active = btn.dataset.zone === state.zone;
+      btn.style.background = active ? 'linear-gradient(135deg,#7c52b8,#a875e0)' : 'transparent';
+      btn.style.color = active ? '#fff' : 'var(--foreground)';
+    });
+    const onBtn = document.getElementById('modeOnline');
+    const offBtn = document.getElementById('modeOffline');
+    onBtn.style.background = state.mode === 'online' ? '#7c52b8' : 'transparent';
+    onBtn.style.color = state.mode === 'online' ? '#fff' : 'var(--foreground)';
+    offBtn.style.background = state.mode === 'offline' ? '#0ea5a4' : 'transparent';
+    offBtn.style.color = state.mode === 'offline' ? '#fff' : 'var(--foreground)';
+    document.querySelectorAll('.time-btn').forEach(btn => {
+      btn.style.background = btn.dataset.time === state.time ? 'rgba(124,82,184,0.22)' : 'transparent';
+    });
+    document.getElementById('togglePins').style.opacity = state.showPins ? '1' : '0.55';
+  }
+
+  function enterCloudRoom() {
+    state.scene = 'cloud_room';
+    state.goal = { yaw: 0.56, pitch: 0.44, dist: 14.8, target: [0.0, 1.35, 0.0] };
+    detailCard.classList.remove('hidden');
+    openCardBtn.classList.add('hidden');
+    updateUI();
+    showToast('欢迎推门进入「01号 · 云朵房」屋内 3D 场景！');
+  }
+
+  function exitToWorld(zone='overview') {
+    state.scene = 'world';
+    selectZone(zone);
+    showToast('已返回「美宝大咪」3D 小镇首页');
+  }
+
+  function selectZone(zoneKey) {
+    if (!ZONES[zoneKey]) return;
+    state.zone = zoneKey;
+    const c = ZONES[zoneKey].cam;
+    state.goal = { yaw:c.yaw, pitch:c.pitch, dist:c.dist, target:[...c.target] };
+    detailCard.classList.remove('hidden');
+    openCardBtn.classList.add('hidden');
+    updateUI();
+  }
+
+  document.querySelectorAll('.zone-btn').forEach(btn => btn.addEventListener('click', () => selectZone(btn.dataset.zone)));
+  document.getElementById('backToWorldBtn').addEventListener('click', () => exitToWorld('cloud_room'));
+  document.getElementById('roomBackDock').addEventListener('click', () => exitToWorld('overview'));
+  document.getElementById('primaryActionBtn').addEventListener('click', () => {
+    if (state.scene === 'cloud_room') openCheckinModal();
+    else enterCloudRoom();
+  });
+  document.getElementById('modeOnline').addEventListener('click', () => { state.mode='online'; updateUI(); showToast('切换至：线上 3D 云游模式'); });
+  document.getElementById('modeOffline').addEventListener('click', () => { state.mode='offline'; updateUI(); showToast('切换至：线下寄养门店映射模式'); });
+  document.querySelectorAll('.time-btn').forEach(btn => btn.addEventListener('click', () => { state.time=btn.dataset.time; updateUI(); }));
+  document.getElementById('togglePins').addEventListener('click', () => { state.showPins=!state.showPins; updateUI(); });
+  document.getElementById('closeCard').addEventListener('click', () => { detailCard.classList.add('hidden'); openCardBtn.classList.remove('hidden'); });
+  document.getElementById('openCardBtn').addEventListener('click', () => { detailCard.classList.remove('hidden'); openCardBtn.classList.add('hidden'); });
+
+  // Interior interactive actions
+  document.getElementById('feedRoomBtn').addEventListener('click', () => {
+    for (let i=0;i<4;i++) {
+      fallingTreats.push({ x:-1.8 + (Math.random()-0.5)*0.6, y:2.6 + i*0.25, z:2.5 + (Math.random()-0.5)*0.3, vy:0, life:2.2 });
+    }
+    roomCats.forEach(c => c.hop = 1.0);
+    state.affection += 2;
+    document.getElementById('affectionCount').textContent = state.affection;
+    spawnHeart(window.innerWidth*0.46, window.innerHeight*0.48, '🐟');
+    spawnHeart(window.innerWidth*0.54, window.innerHeight*0.45, '💖');
+    showToast('已向「01号 · 云朵房」投喂小鱼干！猫咪们好感度 +2');
+  });
+  document.getElementById('toyRoomBtn').addEventListener('click', () => {
+    roomCats.forEach(c => c.hop = 1.0);
+    state.affection += 1;
+    document.getElementById('affectionCount').textContent = state.affection;
+    spawnHeart(window.innerWidth*0.5, window.innerHeight*0.46, '🧶');
+    showToast('挥动逗猫棒～云朵房的小猫们全都蹦起来啦！');
+  });
+
+  // Check-in Modal Wiring
+  const modal = document.getElementById('checkinModal');
+  let selectedCoat = 'orange';
+  let selectedLikes = new Set(['爱吃小鱼干','粘人求摸']);
+  let frontImgData = null, backImgData = null;
+
+  function refreshFormSelections() {
+    document.querySelectorAll('.coat-btn').forEach(b => {
+      const a = b.dataset.coat === selectedCoat;
+      b.style.background = a ? 'rgba(124,82,184,0.18)' : 'transparent';
+      b.style.borderColor = a ? '#8b5cf6' : 'var(--border)';
+    });
+    document.querySelectorAll('.like-btn').forEach(b => {
+      const a = selectedLikes.has(b.dataset.like);
+      b.style.background = a ? 'rgba(236,72,153,0.16)' : 'transparent';
+      b.style.borderColor = a ? '#ec4899' : 'var(--border)';
+    });
+  }
+  refreshFormSelections();
+
+  function openCheckinModal() { modal.classList.remove('hidden'); }
+  document.getElementById('openCheckinBtn').addEventListener('click', openCheckinModal);
+  document.getElementById('roomAddCatBtn').addEventListener('click', openCheckinModal);
+  document.getElementById('closeCheckinBtn').addEventListener('click', () => modal.classList.add('hidden'));
+  modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
+
+  document.querySelectorAll('.coat-btn').forEach(b => b.addEventListener('click', () => { selectedCoat=b.dataset.coat; refreshFormSelections(); }));
+  document.querySelectorAll('.like-btn').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.like;
+    if (selectedLikes.has(k)) selectedLikes.delete(k); else selectedLikes.add(k);
+    refreshFormSelections();
+  }));
+
+  function bindPhotoInput(inputId, previewId, setter) {
+    document.getElementById(inputId).addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        setter(reader.result);
+        document.getElementById(previewId).innerHTML = `<img src="${reader.result}" class="w-full h-full object-cover" />`;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+  bindPhotoInput('frontPhotoInput', 'frontPreview', (d) => frontImgData = d);
+  bindPhotoInput('backPhotoInput', 'backPreview', (d) => backImgData = d);
+
+  document.getElementById('checkinForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = document.getElementById('catNameInput').value.trim();
+    const age = document.getElementById('catAgeInput').value.trim();
+    const room = document.getElementById('roomSelect').value;
+    if (!name) return;
+    residents.push({
+      id: 'cat_' + Date.now(),
+      name, age, coat: selectedCoat, isHero: false, room,
+      likes: Array.from(selectedLikes),
+      frontImg: frontImgData,
+      backImg: backImgData
+    });
+    saveResidents();
+    syncRoomCats();
+    modal.classList.add('hidden');
+    document.getElementById('checkinForm').reset();
+    frontImgData = null; backImgData = null;
+    document.getElementById('frontPreview').innerHTML = `<span class="text-xl">📸</span><span class="text-[var(--muted-foreground)]">点击上传正面</span>`;
+    document.getElementById('backPreview').innerHTML = `<span class="text-xl">📷</span><span class="text-[var(--muted-foreground)]">点击上传反面</span>`;
+    if (room === 'cloud_room') {
+      enterCloudRoom();
+      roomCats.forEach(c => { if (c.name === name) c.hop = 1.0; });
+      spawnHeart(window.innerWidth*0.5, window.innerHeight*0.42, '🎉');
+      showToast(`「${name}」已生成专属 3D 猫咪并入住 01号·云朵房！`);
+    } else {
+      updateUI();
+      showToast(`「${name}」已登记预约！`);
+    }
+  });
+
+  // Floating Pin Elements
+  const pinEls = {};
+  for (const [key, z] of Object.entries(ZONES)) {
+    if (!z.pin) continue;
+    const el = document.createElement('button');
+    el.className = 'pin-badge pointer-events-auto fixed px-2.5 py-1 rounded-full text-xs font-semibold shadow-md border border-white/45 whitespace-nowrap cursor-pointer';
+    el.style.color = '#ffffff';
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (key === 'cloud_room') enterCloudRoom();
+      else selectZone(key);
+    });
+    pinsLayer.appendChild(el);
+    pinEls[key] = el;
+  }
+  const extraPinEls = EXTRA_PINS.map(p => {
+    const el = document.createElement('button');
+    el.className = 'pin-badge pointer-events-auto fixed px-2 py-0.5 rounded-full text-xs font-medium shadow border border-white/35 whitespace-nowrap cursor-pointer';
+    el.style.color = '#ffffff';
+    el.addEventListener('click', (e) => { e.stopPropagation(); p.action(); });
+    pinsLayer.appendChild(el);
+    return { meta: p, el };
+  });
+
+  // Interior name tags for cats inside 01号·云朵房
+  const catLabelPool = [];
+  function getCatLabel(idx) {
+    if (!catLabelPool[idx]) {
+      const el = document.createElement('div');
+      el.className = 'fixed text-xs font-semibold px-2 py-0.5 rounded-full shadow border border-white/60 whitespace-nowrap pointer-events-none';
+      el.style.background = 'rgba(255,255,255,0.92)';
+      el.style.color = '#3b2458';
+      el.style.transform = 'translate(-50%, -100%)';
+      pinsLayer.appendChild(el);
+      catLabelPool[idx] = el;
+    }
+    return catLabelPool[idx];
+  }
+
+  updateUI();
+
+  // =========================================================================
+  // 9. Orbit Camera & Ray-Proximity Clicks (Pet Cats / Click Cottage to Enter!)
+  // =========================================================================
+  let dragging = false, moved = false, lastX = 0, lastY = 0, lastPinchDist = 0, lastVP = null;
+
+  canvas.addEventListener('pointerdown', (e) => {
+    dragging = true; moved = false; lastX = e.clientX; lastY = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - lastX, dy = e.clientY - lastY;
+    if (Math.hypot(dx,dy) > 4) moved = true;
+    lastX = e.clientX; lastY = e.clientY;
+    state.goal.yaw -= dx * 0.0075;
+    state.goal.pitch = Math.max(0.18, Math.min(1.25, state.goal.pitch + dy * 0.0065));
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    if (!moved && lastVP) {
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      const activeCats = state.scene === 'cloud_room' ? roomCats : worldCats;
+      let hitCat = false;
+      for (const cat of activeCats) {
+        const p = M4.project(lastVP, cat.x, cat.y + 0.55, cat.z, rect.width, rect.height);
+        if (p && Math.hypot(p.x - mx, p.y - my) < 46) {
+          cat.hop = 1.0;
+          state.affection += 1;
+          document.getElementById('affectionCount').textContent = state.affection;
+          spawnHeart(p.x, p.y - 12, '💖');
+          showToast(`${cat.name}：${cat.line}（好感 +1）`);
+          hitCat = true;
+          break;
+        }
+      }
+      // Clicking directly on the 01号·云朵房 cottage enters the interior!
+      if (!hitCat && state.scene === 'world') {
+        const cp = M4.project(lastVP, 1.8, 2.2, -1.6, rect.width, rect.height);
+        if (cp && Math.hypot(cp.x - mx, cp.y - my) < 62) {
+          enterCloudRoom();
+        }
+      }
+    }
+    dragging = false;
+  });
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const minD = state.scene === 'cloud_room' ? 7.0 : 9.0;
+    const maxD = state.scene === 'cloud_room' ? 22.0 : 48.0;
+    state.goal.dist = Math.max(minD, Math.min(maxD, state.goal.dist + e.deltaY * 0.022));
+  }, { passive: false });
+  canvas.addEventListener('touchmove', (e) => {
+    if (e.touches.length === 2) {
+      const d = Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
+      if (lastPinchDist > 0) {
+        const minD = state.scene === 'cloud_room' ? 7.0 : 9.0;
+        const maxD = state.scene === 'cloud_room' ? 22.0 : 48.0;
+        state.goal.dist = Math.max(minD, Math.min(maxD, state.goal.dist - (d - lastPinchDist) * 0.06));
+      }
+      lastPinchDist = d;
+    }
+  }, { passive: true });
+  canvas.addEventListener('touchend', () => { lastPinchDist = 0; });
+
+  // =========================================================================
+  // 10. Main Render Loop
+  // =========================================================================
+  const fireflies = Array.from({length:18}, (_,i) => ({
+    x: -18 + ((i*7.3)%36), y: 1.2 + (i%4)*0.65, z: -11 + ((i*5.9)%22), phase: i*1.37
+  }));
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+    const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  }
+
+  let prev = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - prev) / 1000);
+    prev = now;
+    const t = now * 0.001;
+
+    resize();
+    gl.viewport(0, 0, canvas.width, canvas.height);
+
+    const k = 1 - Math.exp(-dt * 5.8);
+    state.cam.yaw = lerp(state.cam.yaw, state.goal.yaw, k);
+    state.cam.pitch = lerp(state.cam.pitch, state.goal.pitch, k);
+    state.cam.dist = lerp(state.cam.dist, state.goal.dist, k);
+    lerp3(state.cam.target, state.goal.target, k);
+
+    const L = state.scene === 'cloud_room' ? ROOM_LIGHTING[state.time] : LIGHTING[state.time];
+    const lk = 1 - Math.exp(-dt * 4.5);
+    lerp3(curLight.bg, L.bg, lk);
+    lerp3(curLight.sunDir, L.sunDir, lk);
+    lerp3(curLight.sunCol, L.sunCol, lk);
+    lerp3(curLight.skyAmb, L.skyAmb, lk);
+    lerp3(curLight.groundAmb, L.groundAmb, lk);
+    lerp3(curLight.fogCol, L.fogCol, lk);
+    curLight.emitBoost = lerp(curLight.emitBoost, L.emitBoost, lk);
+
+    const cp = Math.cos(state.cam.pitch), sp = Math.sin(state.cam.pitch);
+    const eye = [
+      state.cam.target[0] + Math.sin(state.cam.yaw) * cp * state.cam.dist,
+      state.cam.target[1] + sp * state.cam.dist,
+      state.cam.target[2] + Math.cos(state.cam.yaw) * cp * state.cam.dist
+    ];
+    const aspect = canvas.width / canvas.height;
+    const vp = M4.multiply(M4.perspective(0.68, aspect, 0.5, 180), M4.lookAt(eye, state.cam.target, [0,1,0]));
+    lastVP = vp;
+
+    gl.clearColor(curLight.bg[0], curLight.bg[1], curLight.bg[2], 1.0);
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    gl.uniformMatrix4fv(loc.uVP, false, vp);
+    gl.uniform3fv(loc.uSunDir, curLight.sunDir);
+    gl.uniform3fv(loc.uSunCol, curLight.sunCol);
+    gl.uniform3fv(loc.uSkyAmbient, curLight.skyAmb);
+    gl.uniform3fv(loc.uGroundAmbient, curLight.groundAmb);
+    gl.uniform3fv(loc.uFogCol, curLight.fogCol);
+    gl.uniform3fv(loc.uCamPos, eye);
+    gl.uniform1f(loc.uEmitBoost, curLight.emitBoost);
+    gl.uniform1f(loc.uFogStart, state.scene === 'cloud_room' ? 28.0 : 36.0);
+    gl.uniform1f(loc.uFogEnd, state.scene === 'cloud_room' ? 68.0 : 88.0);
+
+    const cw = canvas.clientWidth, ch = canvas.clientHeight;
+
+    if (state.scene === 'world') {
+      bindAndDraw(staticWorldMesh, M4.identity(), 1.0);
+
+      // Flowing river
+      const waterY = -0.68 + Math.sin(t * 1.4) * 0.03;
+      bindAndDraw(waterMesh, M4.compose(0, waterY, 16.5), 0.9);
+      for (let i=0;i<11;i++) {
+        const rx = ((i*5.2 + t*1.6)%46) - 23;
+        bindAndDraw(rippleMesh, M4.compose(rx, waterY+0.11, 14.0 + (i%3)*1.6), 0.58);
+      }
+
+      // Swinging bell & spinning giant cat wheel
+      bindAndDraw(bellMesh, M4.compose(-2.4, 1.85, -2.0, 0, 0.35, Math.sin(t*1.9)*0.16));
+      bindAndDraw(wheelMesh, M4.compose(-10.4, 1.9, 6.0, 0, 0, -t*1.15));
+
+      // Bakery chimney smoke
+      for (let i=0;i<4;i++) {
+        const p = (t*0.45 + i*0.25)%1;
+        const sc = 0.45 + p*1.15;
+        bindAndDraw(smokeMesh, M4.compose(-11.6+Math.sin(t*1.5+i)*0.22+p*0.45, 2.85+p*2.2, -7.1+p*0.18, 0,0,0, sc,sc,sc), (1-p)*0.65);
+      }
+
+      // Villagers bobbing by 01号·云朵房
+      bindAndDraw(topHatVillager, M4.compose(-0.6, Math.abs(Math.sin(t*2.6))*0.08, 1.4, 0, 0.45, 0));
+      bindAndDraw(caretakerVillager, M4.compose(1.75, Math.abs(Math.sin(t*2.2+1.1))*0.06, 1.35, 0, 0.05, 0));
+
+      // Outdoor cats
+      for (const cat of worldCats) {
+        cat.t += dt * cat.speed;
+        const n=cat.pts.length, seg=Math.floor(cat.t)%n, next=(seg+1)%n;
+        const f=cat.t-Math.floor(cat.t), sf=f*f*(3-2*f);
+        const p0=cat.pts[seg], p1=cat.pts[next];
+        const baseY = cat.id==='calico'?0.54 : cat.id==='snow'?0.08 : cat.id==='grey'?0.04 : 0;
+        cat.x=lerp(p0[0],p1[0],sf); cat.z=lerp(p0[1],p1[1],sf);
+        cat.rot=Math.atan2(p1[0]-p0[0], p1[1]-p0[1]);
+        if (cat.hop>0) cat.hop=Math.max(0,cat.hop-dt*2.6);
+        cat.y = baseY + Math.abs(Math.sin(t*7.5+seg))*0.05 + Math.sin(cat.hop*Math.PI)*0.78;
+        bindAndDraw(cat.mesh, M4.compose(cat.x,cat.y,cat.z,0,cat.rot+Math.sin(t*6)*0.06,0));
+      }
+
+      // Night fireflies
+      if (state.time === 'night' || curLight.emitBoost > 1.0) {
+        for (const ff of fireflies) {
+          const s = 0.7 + Math.sin(t*3.5+ff.phase)*0.35;
+          bindAndDraw(fireflyMesh, M4.compose(ff.x+Math.sin(t*0.9+ff.phase)*0.8, ff.y+Math.sin(t*1.6+ff.phase*1.7)*0.45, ff.z+Math.cos(t*0.7+ff.phase)*0.7, 0,0,0, s,s,s), 0.92);
+        }
+      }
+
+      // World pins
+      for (const [key, el] of Object.entries(pinEls)) {
+        const z = ZONES[key];
+        const p = M4.project(vp, z.pin.x, z.pin.y, z.pin.z, cw, ch);
+        if (state.showPins && p && p.x>16 && p.x<cw-16 && p.y>48 && p.y<ch-64) {
+          el.style.display = 'block';
+          el.style.left = p.x+'px'; el.style.top = p.y+'px';
+          el.textContent = state.mode==='online' ? z.pin.online : z.pin.offline;
+          const isCloud = key === 'cloud_room';
+          el.style.background = isCloud
+            ? 'linear-gradient(135deg,#ec4899,#7c52b8)'
+            : (state.mode==='online' ? 'rgba(98,64,158,0.82)' : 'rgba(15,118,110,0.84)');
+        } else el.style.display = 'none';
+      }
+      for (const ep of extraPinEls) {
+        const p = M4.project(vp, ep.meta.x, ep.meta.y, ep.meta.z, cw, ch);
+        if (state.showPins && p && p.x>16 && p.x<cw-16 && p.y>48 && p.y<ch-64) {
+          ep.el.style.display = 'block';
+          ep.el.style.left = p.x+'px'; ep.el.style.top = p.y+'px';
+          ep.el.textContent = state.mode==='online' ? ep.meta.online : ep.meta.offline;
+          ep.el.style.background = ep.meta.online.includes('待建') ? 'rgba(217,119,6,0.88)' : 'rgba(56,120,166,0.82)';
+        } else ep.el.style.display = 'none';
+      }
+      catLabelPool.forEach(el => el.style.display = 'none');
+    } else {
+      // ===== INTERIOR: 01号 · 云朵房 =====
+      bindAndDraw(roomMesh, M4.identity(), 1.0);
+
+      // Animated cats living inside 01号·云朵房
+      roomCats.forEach((cat, idx) => {
+        cat.t += dt * cat.speed;
+        const n=cat.pts.length, seg=Math.floor(cat.t)%n, next=(seg+1)%n;
+        const f=cat.t-Math.floor(cat.t), sf=f*f*(3-2*f);
+        const p0=cat.pts[seg], p1=cat.pts[next];
+        cat.x=lerp(p0[0],p1[0],sf); cat.z=lerp(p0[1],p1[1],sf);
+        cat.rot=Math.atan2(p1[0]-p0[0], p1[1]-p0[1]);
+        if (cat.hop>0) cat.hop=Math.max(0,cat.hop-dt*2.4);
+        cat.y = Math.abs(Math.sin(t*7.0+idx))*0.045 + Math.sin(cat.hop*Math.PI)*0.85;
+        bindAndDraw(cat.mesh, M4.compose(cat.x,cat.y,cat.z,0,cat.rot+Math.sin(t*5.5+idx)*0.07,0,1.2,1.2,1.2));
+
+        const lbl = getCatLabel(idx);
+        const lp = M4.project(vp, cat.x, cat.y+1.35, cat.z, cw, ch);
+        if (lp && lp.x>16 && lp.x<cw-16 && lp.y>48 && lp.y<ch-64) {
+          lbl.style.display = 'block';
+          lbl.style.left = lp.x+'px'; lbl.style.top = lp.y+'px';
+          lbl.textContent = `${cat.name} · ${cat.age}`;
+        } else lbl.style.display = 'none';
+      });
+      for (let i=roomCats.length;i<catLabelPool.length;i++) catLabelPool[i].style.display='none';
+
+      // Falling fish treats VFX
+      fallingTreats = fallingTreats.filter(tr => {
+        tr.life -= dt;
+        tr.vy -= 9.5 * dt;
+        tr.y += tr.vy * dt;
+        if (tr.y < 0.32) { tr.y = 0.32; tr.vy = Math.abs(tr.vy) * 0.3; }
+        bindAndDraw(treatMesh, M4.compose(tr.x, tr.y, tr.z, 0, t*3, 0));
+        return tr.life > 0;
+      });
+
+      // Hide exterior pins
+      Object.values(pinEls).forEach(el => el.style.display = 'none');
+      extraPinEls.forEach(ep => ep.el.style.display = 'none');
+    }
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
